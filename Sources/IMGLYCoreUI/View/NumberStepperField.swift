@@ -107,12 +107,18 @@ import SwiftUI
     }
   }
 
+  /// ``bounds`` moved inward onto the shown decimals, so a bound off that grid cannot store hidden decimals.
+  /// A field without buttons keeps the exact bounds, so a typed duration still reaches the exact speed limit.
+  private var shownBounds: ClosedRange<T> {
+    showsButtons ? NumberStepperMath.inwardRounded(bounds, decimals: resolvedDecimals) : bounds
+  }
+
   private var atMin: Bool {
-    value <= bounds.lowerBound
+    value <= shownBounds.lowerBound
   }
 
   private var atMax: Bool {
-    value >= bounds.upperBound
+    value >= shownBounds.upperBound
   }
 
   @_spi(Internal) public var body: some View {
@@ -148,9 +154,9 @@ import SwiftUI
       guard isEffectivelyEnabled else { return }
       switch direction {
       case .increment:
-        value = NumberStepperMath.stepped(value, direction: .up, step: step, bounds: bounds)
+        value = NumberStepperMath.stepped(value, direction: .up, step: step, bounds: shownBounds)
       case .decrement:
-        value = NumberStepperMath.stepped(value, direction: .down, step: step, bounds: bounds)
+        value = NumberStepperMath.stepped(value, direction: .down, step: step, bounds: shownBounds)
       @unknown default:
         return
       }
@@ -255,7 +261,7 @@ import SwiftUI
     onEditingChanged?(false)
   }
 
-  /// Rounds to ``resolvedDecimals``, so the value matches the pill. Does not
+  /// Rounds to ``resolvedDecimals`` and clamps to ``shownBounds``, so the value matches the pill. Does not
   /// snap to `step`, otherwise a field whose buttons move by 1 rounds `24.5` to `25`.
   /// Unparseable or non-finite text leaves `value` unchanged.
   private func commit() {
@@ -265,7 +271,7 @@ import SwiftUI
           // `Double("nan")` parses, and `clamped` passes NaN through.
           parsed.isFinite else { return }
     let rounded = Double(String(format: "%.\(resolvedDecimals)f", parsed)) ?? parsed
-    let committed = NumberStepperMath.clamped(T(rounded), to: bounds)
+    let committed = NumberStepperMath.clamped(T(rounded), to: shownBounds)
     // A long digit string overflows `T` to infinity, and a range with no maximum does not clamp it.
     guard committed.isFinite else { return }
     value = committed
@@ -291,7 +297,7 @@ import SwiftUI
           isFocused = false
         }
         // `false` at a bound stops the hold-to-repeat loop.
-        let next = NumberStepperMath.stepped(value, direction: direction, step: step, bounds: bounds)
+        let next = NumberStepperMath.stepped(value, direction: direction, step: step, bounds: shownBounds)
         guard next != value else { return false }
         value = next
         return true

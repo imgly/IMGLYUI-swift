@@ -29,6 +29,27 @@ import Foundation
     Swift.min(Swift.max(value, bounds.lowerBound), bounds.upperBound)
   }
 
+  /// `bounds` with each finite end moved inward onto `decimals`, so a clamped value matches the shown number.
+  /// Returns `bounds` unchanged when no shown value fits between the ends.
+  @_spi(Internal) public static func inwardRounded<T: BinaryFloatingPoint>(
+    _ bounds: ClosedRange<T>, decimals: Int,
+  ) -> ClosedRange<T> {
+    let scale = pow(10, Double(decimals))
+    func onShownGrid(_ end: T, _ rule: FloatingPointRoundingRule) -> T {
+      guard end.isFinite else { return end }
+      let scaled = Double(end) * scale
+      // A tolerance: `Float(6.2)` reads back as `6.1999998…` and `Float(6.4)` as `6.4000001…`, so rounding either
+      // one can move past a shown value.
+      let tolerance = 1e-6 * Swift.max(1, abs(scaled))
+      let shown = T((rule == .up ? scaled - tolerance : scaled + tolerance).rounded(rule) / scale)
+      // Rounding `0 - tolerance` up gives -0, which the pill would show as "-0".
+      return shown == 0 ? 0 : shown
+    }
+    let lower = onShownGrid(bounds.lowerBound, .up)
+    let upper = onShownGrid(bounds.upperBound, .down)
+    return lower <= upper ? lower ... upper : bounds
+  }
+
   /// Nearest multiple of `step` measured from `origin`.
   @_spi(Internal) public static func snapped<T: BinaryFloatingPoint>(_ value: T, step: T, origin: T) -> T {
     guard step > 0 else { return value }

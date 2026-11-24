@@ -11,7 +11,7 @@ extension ClipSpeedOptions {
 
     private let interactor: Interactor
     private let timelineConfiguration: TimelineConfiguration
-    private var selectionID: DesignBlockID?
+    @Published private var selectionID: DesignBlockID?
     private var wasOverAudioCutoff = false
     private var toastTask: Task<Void, Never>?
 
