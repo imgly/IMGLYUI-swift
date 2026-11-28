@@ -6,7 +6,8 @@ import UIKit
 /// "Allow Paste" prompt for content from another app, as it does for a read from a custom button.
 struct ClipboardResponder: UIViewRepresentable {
   let interactor: Interactor
-  /// Whether the canvas takes the commands. A text field of a sheet or the engine's text editing takes them otherwise.
+  /// Whether the canvas takes the commands. A text field of a window sheet or the engine's text editing takes them
+  /// otherwise.
   let isActive: Bool
   /// Set to a point in the canvas to open the edit menu there.
   @Binding var menuLocation: CGPoint?
@@ -31,7 +32,8 @@ struct ClipboardResponder: UIViewRepresentable {
     private lazy var editMenu = UIEditMenuInteraction(delegate: self)
 
     /// An inactive view gives up first responder and takes it back once it is active again. A view that keeps it
-    /// while a sheet is open sends the main thread into an input-view reload loop when a menu in the sheet opens.
+    /// while a window sheet is open sends the main thread into an input-view reload loop when a menu in that sheet
+    /// opens.
     var isActive = false {
       didSet {
         if isActive, !oldValue {

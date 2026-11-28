@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import IMGLYEngine
 @_spi(Internal) import IMGLYCoreUI
@@ -61,16 +62,19 @@ private extension Engine {
       throw Error(errorDescription: "Failed to get current page.")
     }
 
+    try await block.forceLoadAVResource(fill)
+    let baseDuration = try block.getAVResourceTotalDuration(fill)
+
     // Loop through the reaction recordings and add each clip to the timeline, offset by the previous clip's duration.
-    let duration = try addCaptures(
-      recordings.map(Capture.video),
+    let reactionDuration = try addCaptures(
+      recordings.cut(at: baseDuration).map(Capture.video),
       useBackgroundTrack: nil,
       page: pageID,
     )
 
-    try await block.forceLoadAVResource(fill)
-
-    // Finally set the duration of the video being reacted to to the total length of the reaction.
+    // Finally set the duration of the video being reacted to to the total length of the reaction. The cut rounds each
+    // clip to a microsecond, so the sum can pass the base video by less than that.
+    let duration = min(reactionDuration, baseDuration)
     try block.setTrimLength(fill, length: duration)
     try block.setTrimOffset(fill, offset: 0)
     try block.setDuration(video, duration: duration)
@@ -174,7 +178,9 @@ private extension Engine {
     guard let videoBlock = try block.find(byType: .graphic).first else {
       throw Error(errorDescription: "Failed to find the video block.")
     }
-    let fill = try block.getFill(videoBlock)
+    guard let fill = try block.getFill(videoBlock) else {
+      throw Error(errorDescription: "Failed to find the video fill.")
+    }
     try block.setFrame(videoBlock, value: video.rect)
     return (videoBlock, fill)
   }
@@ -324,6 +330,19 @@ private extension [Recording] {
   func unionRect() -> CGRect {
     flatMap(\.videos).reduce(.zero) { partialResult, next in
       partialResult.union(next.rect)
+    }
+  }
+
+  /// The recordings played one after the other, cut at `end` seconds: a recording that passes `end` stops there, and
+  /// the recordings after it are dropped.
+  func cut(at end: Double) -> [Recording] {
+    var start = 0.0
+    return compactMap { recording in
+      let remaining = end - start
+      guard remaining > 0 else { return nil }
+      let duration = Swift.min(recording.duration, CMTime(seconds: remaining, preferredTimescale: 1_000_000))
+      start += duration.seconds
+      return Recording(videos: recording.videos, duration: duration)
     }
   }
 }

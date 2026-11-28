@@ -65,11 +65,17 @@ struct ClipBackgroundView: View {
     case let provider as ThumbnailsAudioProvider:
       // Audio needs additional offset to stay at its loaded time position.
       // Outer offset (pointsTrimOffsetWidth) is already applied, so we add the difference.
+      // A reversed clip shows its trim end at the left edge, and its source time runs to the left.
       let loadedTrimOffsetPoints = timeline.convertToPoints(time: provider.loadedTrimOffset)
       let currentTrimOffsetPoints = timeline.convertToPoints(time: clip.trimOffset)
-      let audioOffset = loadedTrimOffsetPoints - currentTrimOffsetPoints + pointsTrimOffsetWidth
+      let trimEndShift = clip.trimOffset + (clip.duration ?? .zero) - provider.loadedTrimEnd
+      let loadedPositionOffset = clip.isReversed
+        ? timeline.convertToPoints(time: trimEndShift)
+        : loadedTrimOffsetPoints - currentTrimOffsetPoints
+      let audioOffset = loadedPositionOffset + pointsTrimOffsetWidth
       ThumbnailsAudioView(
         provider: provider,
+        isReversed: clip.isReversed,
         isZooming: timeline.isPinchingZoom,
         color: clip.configuration.color,
       )

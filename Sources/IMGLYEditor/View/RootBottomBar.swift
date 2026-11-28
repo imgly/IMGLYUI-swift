@@ -90,6 +90,8 @@ struct RootBottomBar: View {
             .drawingGroup()
             .blendMode(.destinationOut)
           }
+          // The scroll view draws under a side safe area, as the timeline does, so the mask reaches there too.
+          .modifier(IgnoresSafeAreaBesideVerticalToolbar(edges: .horizontal))
       }
       .background {
         GeometryReader { geo in

@@ -102,8 +102,8 @@ struct FillColorOptions: View {
   }
 }
 
-/// The colors of a gradient, and the angle of a linear one: the fill of the selected block, or with `.strokeFill` the
-/// fill that paints its stroke.
+/// The colors of a gradient, and the angle of a linear or conical one: the fill of the selected block, or with
+/// `.strokeFill` the fill that paints its stroke.
 struct GradientOptions: View {
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
@@ -127,9 +127,9 @@ struct GradientOptions: View {
                    style: style)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(labelPrefix)Gradient Start Color")
-      // A radial or conical gradient has no angle.
-      if interactor.isLinearGradientFill(id, propertyBlock) {
-        MeasurementScalePicker(value: gradientAngleBinding(), unit: UnitAngle.degrees, in: -180 ... 180,
+      // A radial gradient has no angle.
+      if let angle = angleBinding() {
+        MeasurementScalePicker(value: angle, unit: UnitAngle.degrees, in: -180 ... 180,
                                tickStep: 3, tickSpacing: 10) { started in
           if !started {
             interactor.addUndoStep()
@@ -201,6 +201,48 @@ extension GradientOptions {
       getter: getter,
       setter: setter,
     )
+  }
+
+  private func angleBinding() -> Binding<Double>? {
+    if interactor.isLinearGradientFill(id, propertyBlock) {
+      return gradientAngleBinding()
+    }
+    if interactor.isConicalGradientFill(id, propertyBlock) {
+      return conicalAngleBinding()
+    }
+    return nil
+  }
+
+  /// The start of the sweep in degrees, clockwise from 3 o'clock, as the linear angle counts its direction.
+  private func conicalAngleBinding() -> Binding<Double> {
+    let propertyBlock = propertyBlock
+    let property: Property = .key(.fillGradientConicalAngle)
+    let getter: Interactor.PropertyGetter<Double> = { engine, id, _, _ in
+      // A switch to Solid replaces the fill or destroys the stroke fill, so a re-read finds no conical gradient.
+      guard let radians: Float = try? engine.block.get(id, propertyBlock, property: property) else {
+        return 0
+      }
+      // An angle from the API can lie outside one turn, and the picker shows −180 ... 180.
+      let degrees = (Double(radians) * 180 / .pi).truncatingRemainder(dividingBy: 360)
+      if degrees > 180 {
+        return degrees - 360
+      }
+      if degrees < -180 {
+        return degrees + 360
+      }
+      return degrees
+    }
+    let setter: Interactor.PropertySetter<Double> = { engine, blocks, _, _, value, completion in
+      let radians = Float(value * .pi / 180)
+      let changed = try blocks.filter { id in
+        let current: Float = try engine.block.get(id, propertyBlock, property: property)
+        return current != radians
+      }
+      try changed.forEach { try engine.block.set($0, propertyBlock, property: property, value: radians) }
+      let didChange = !changed.isEmpty
+      return try (completion?(engine, blocks, didChange) ?? false) || didChange
+    }
+    return interactor.bind(id, property: .key(.fillGradientColors), default: 0, getter: getter, setter: setter)
   }
 
   private func gradientAngleBinding() -> Binding<Double> {

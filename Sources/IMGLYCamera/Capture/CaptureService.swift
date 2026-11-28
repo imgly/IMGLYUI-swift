@@ -4,7 +4,7 @@ import UIKit
 @_spi(Internal) import IMGLYCore
 
 /// Manages the camera and microphone device state and provides a stream of `CaptureStreamUpdate`s.
-final class CaptureService: NSObject, @unchecked Sendable {
+final class CaptureService: NSObject, CaptureSource, @unchecked Sendable {
   private let videoOrientation: AVCaptureVideoOrientation = .portrait
   weak var delegate: CaptureServiceDelegate?
 
@@ -24,6 +24,29 @@ final class CaptureService: NSObject, @unchecked Sendable {
 
   static var isMultiCamSupported: Bool {
     AVCaptureMultiCamSession.isMultiCamSupported
+  }
+
+  static var hasCamera: Bool {
+    let cameraDiscovery = AVCaptureDevice.DiscoverySession(
+      deviceTypes:
+      [.builtInDualCamera,
+       .builtInDualWideCamera,
+       .builtInTelephotoCamera,
+       .builtInTripleCamera,
+       .builtInUltraWideCamera,
+       .builtInWideAngleCamera],
+      mediaType: .video,
+      position: .unspecified,
+    )
+    return !cameraDiscovery.devices.isEmpty
+  }
+
+  static func authorizationStatus(for mediaType: AVMediaType) -> AVAuthorizationStatus {
+    AVCaptureDevice.authorizationStatus(for: mediaType)
+  }
+
+  static func requestAccess(for mediaType: AVMediaType) async -> Bool {
+    await AVCaptureDevice.imgly.requestAccess(for: mediaType)
   }
 
   // MARK: -
@@ -517,8 +540,4 @@ extension CaptureService: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptur
       recorder1?.recordAudioSample(sampleBuffer: sampleBuffer)
     }
   }
-}
-
-protocol CaptureServiceDelegate: AnyObject {
-  func captureServiceDidStopRecording(_ captureService: CaptureService)
 }

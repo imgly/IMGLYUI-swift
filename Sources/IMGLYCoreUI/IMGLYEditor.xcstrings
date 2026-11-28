@@ -1514,6 +1514,23 @@
         }
       }
     },
+    "ly_img_editor_asset_library_section_page_templates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seitenvorlagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page Templates"
+          }
+        }
+      }
+    },
     "ly_img_editor_asset_library_section_photo_roll" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1939,6 +1956,23 @@
         }
       }
     },
+    "ly_img_editor_asset_library_title_page_templates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seitenvorlagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page Templates"
+          }
+        }
+      }
+    },
     "ly_img_editor_asset_library_title_photo_roll" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2139,6 +2173,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste"
+          }
+        }
+      }
+    },
+    "ly_img_editor_canvas_menu_accessibility_label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canvas-Menü"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canvas Menu"
           }
         }
       }
@@ -3605,6 +3656,23 @@
         }
       }
     },
+    "ly_img_editor_edit_text_button_insert_soft_hyphen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiches Trennzeichen einfügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert Soft Hyphen"
+          }
+        }
+      }
+    },
     "ly_img_editor_edit_text_button_italic" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4591,6 +4659,23 @@
         }
       }
     },
+    "ly_img_editor_navigation_bar_button_layout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Layout"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Layout"
+          }
+        }
+      }
+    },
     "ly_img_editor_navigation_bar_button_next" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4756,6 +4841,57 @@
         }
       }
     },
+    "ly_img_editor_navigation_bar_layout_notice_needs_wider_screen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nebeneinander braucht einen breiteren Bildschirm. Drehen Sie das Gerät, um es zu sehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Side by side needs a wider screen. Rotate the device to see it."
+          }
+        }
+      }
+    },
+    "ly_img_editor_navigation_bar_layout_option_side_by_side" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nebeneinander"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Side by Side"
+          }
+        }
+      }
+    },
+    "ly_img_editor_navigation_bar_layout_option_stacked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untereinander"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stacked"
+          }
+        }
+      }
+    },
     "ly_img_editor_notification_speed_no_audio_at_speed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4769,6 +4905,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No audio at this speed"
+          }
+        }
+      }
+    },
+    "ly_img_editor_pages_view_mode_add_page_menu_blank_page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leere Seite"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blank Page"
+          }
+        }
+      }
+    },
+    "ly_img_editor_pages_view_mode_add_page_menu_from_template" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Vorlage"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From Template"
           }
         }
       }
@@ -5912,6 +6082,23 @@
         }
       }
     },
+    "ly_img_editor_sheet_animations_tab_value_applied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angewendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applied"
+          }
+        }
+      }
+    },
     "ly_img_editor_sheet_animations_title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6609,6 +6796,23 @@
         }
       }
     },
+    "ly_img_editor_sheet_clip_speed_reverse_label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rückwärts"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse"
+          }
+        }
+      }
+    },
     "ly_img_editor_sheet_clip_speed_speed_label" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6673,6 +6877,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Color"
+          }
+        }
+      }
+    },
+    "ly_img_editor_sheet_column_grabber" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Griff des Bereichs"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sheet Grabber"
+          }
+        }
+      }
+    },
+    "ly_img_editor_sheet_column_label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sheet"
           }
         }
       }
@@ -8105,6 +8343,40 @@
         }
       }
     },
+    "ly_img_editor_sheet_font_button_upload" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schrift hochladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload Font"
+          }
+        }
+      }
+    },
+    "ly_img_editor_sheet_font_section_uploaded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hochgeladene Schriftarten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploaded Fonts"
+          }
+        }
+      }
+    },
     "ly_img_editor_sheet_format_text_alignment_horizontal_option_auto" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8734,6 +9006,23 @@
         }
       }
     },
+    "ly_img_editor_sheet_format_text_label_font_size_auto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        }
+      }
+    },
     "ly_img_editor_sheet_format_text_label_font_weight" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8781,6 +9070,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clipping"
+          }
+        }
+      }
+    },
+    "ly_img_editor_sheet_format_text_label_hyphenation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silbentrennung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hyphenation"
+          }
+        }
+      }
+    },
+    "ly_img_editor_sheet_format_text_label_language" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprache"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
           }
         }
       }

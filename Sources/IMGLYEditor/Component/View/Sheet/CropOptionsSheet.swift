@@ -7,10 +7,9 @@ struct CropOptionsSheet: View {
 
   let sources: [String]
 
-  // Baseline for `canResetCrop`. Re-captured after a manual Reset because the
-  // engine recomputes crop translation from the block frame on every `resetCrop`.
-  @State private var initialCropTranslationX: Float = 0
-  @State private var initialCropTranslationY: Float = 0
+  private var resetTranslation: CropResetTranslation? {
+    interactor.cropResetTranslation.flatMap { $0.id == id ? $0 : nil }
+  }
 
   var body: some View {
     CustomizableTitledSheet(.imgly.localized("ly_img_editor_sheet_crop_title")) {
@@ -36,22 +35,36 @@ struct CropOptionsSheet: View {
       }
       .disabled(!interactor.canResetCrop(
         id,
-        initialCropTranslationX: initialCropTranslationX,
-        initialCropTranslationY: initialCropTranslationY,
+        initialCropTranslationX: resetTranslation?.x ?? 0,
+        initialCropTranslationY: resetTranslation?.y ?? 0,
       ))
       .tint(.primary)
     }
     .ignoresSafeArea(.keyboard)
     .task(id: id) {
-      captureInitialCropTranslation()
+      if resetTranslation == nil {
+        captureInitialCropTranslation()
+      }
     }
   }
 
+  /// Also runs after Reset, because the engine computes the crop translation from the block frame on every
+  /// `resetCrop`.
   private func captureInitialCropTranslation() {
     guard let id, let engine = interactor.engine, engine.block.isValid(id) else { return }
     do {
-      initialCropTranslationX = try engine.block.getCropTranslationX(id)
-      initialCropTranslationY = try engine.block.getCropTranslationY(id)
+      interactor.cropResetTranslation = try CropResetTranslation(
+        id: id,
+        x: engine.block.getCropTranslationX(id),
+        y: engine.block.getCropTranslationY(id),
+      )
     } catch {}
   }
+}
+
+/// The crop translation of the block `id` when its crop started.
+struct CropResetTranslation {
+  let id: Interactor.BlockID
+  let x: Float
+  let y: Float
 }

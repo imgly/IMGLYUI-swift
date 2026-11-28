@@ -38,9 +38,11 @@ struct PropertyColorPicker: View {
   }
 
   var body: some View {
-    ColorPicker(selection: color) {
+    ColorWell(color: color.wrappedValue, isPresented: $showColorPicker) {
       Text(title)
     }
+    // The combined element reads UIKit's label of the well, "Color", not `Text(title)`.
+    .accessibilityLabel(Text(title))
     // Workaround for iOS 26 SwiftUI bug (IOS-342): when two `ColorPicker`s
     // are stacked in a `List`, the second swatch loses its inner clip mask
     // and draws the selected color as a square overlapping the rainbow ring
@@ -48,10 +50,6 @@ struct PropertyColorPicker: View {
     // forces a fresh layout pass that applies the clip correctly.
     .id(didAppear)
     .task { didAppear = true }
-    .onTapGesture {
-      // Override normal tap and show custom color picker instead.
-      showColorPicker = true
-    }
     .imgly
     .colorPicker(title, isPresented: $showColorPicker, selection: color,
                  supportsOpacity: supportsOpacity) { started in

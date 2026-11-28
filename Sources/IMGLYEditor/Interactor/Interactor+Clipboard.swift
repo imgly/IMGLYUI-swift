@@ -83,7 +83,10 @@ extension Interactor {
   /// Whether the clipboard holds something that a paste can place. Reads only the types, so iOS asks for no
   /// permission.
   var canPaste: Bool {
-    guard engine != nil, editMode != .text, (try? engine?.scene.getCurrentPage()) != nil else { return false }
+    // `getCurrentPage()` traps without a scene, and UIKit asks while the editor loads its scene, when its clipboard
+    // responder takes the focus.
+    guard let engine, editMode != .text, (try? engine.scene.get()) != nil,
+          (try? engine.scene.getCurrentPage()) != nil else { return false }
     return pasteboard.numberOfItems > 0
   }
 
@@ -190,11 +193,18 @@ extension Interactor {
     types.contains { MediaKind($0) != nil } || !types.contains { type in textTypes.contains { type.conforms(to: $0) } }
   }
 
-  /// Whether the canvas takes a drop of these items: one of them is a file, nothing covers the canvas, and the page
-  /// allows `editor/add`, as for a paste. Reads only the types, so no file loads.
+  /// Whether the canvas takes Cut, Copy, Paste and a drop. A sheet on the window takes them. Beside a column sheet the
+  /// canvas keeps them while it takes touches, which it does not beside the voiceover sheet: a paste there would select
+  /// its block, close the sheet and cancel the recording.
+  var canvasTakesClipboardCommands: Bool {
+    guard editMode != .text, !isPreviewMode, !error.isPresented else { return false }
+    return !sheet.isPresented || isColumnSheetPresented && isCanvasHitTestingEnabled
+  }
+
+  /// Whether the canvas takes a drop of these items: one of them is a file, the canvas takes clipboard commands, and
+  /// the page allows `editor/add`, as for a paste. Reads only the types, so no file loads.
   func canDrop(_ providers: [NSItemProvider]) -> Bool {
-    guard let engine, editMode != .text, !sheet.isPresented, !isPreviewMode, !error.isPresented,
-          let page = try? engine.scene.getCurrentPage(),
+    guard canvasTakesClipboardCommands, let engine, let page = try? engine.scene.getCurrentPage(),
           (try? engine.block.isAllowedByScope(page, key: "editor/add")) == true else { return false }
     return providers.contains { Self.isFile($0.registeredTypeIdentifiers.compactMap(UTType.init)) }
   }

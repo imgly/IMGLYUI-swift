@@ -134,6 +134,8 @@ private struct LabelContentView: View, Equatable {
       if hasAnimation {
         Image("custom.circle.dotted.and.circle", bundle: .module)
           .frame(width: Metrics.iconSize, height: Metrics.iconSize)
+          // Decorative, as on web and Android. Otherwise VoiceOver reads the name of the image.
+          .accessibilityHidden(true)
       }
       if !isSelectable {
         Image(systemName: "lock")

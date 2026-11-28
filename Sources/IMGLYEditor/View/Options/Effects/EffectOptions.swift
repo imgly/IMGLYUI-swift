@@ -74,7 +74,7 @@ struct EffectOptions<Item: View, Properties: View>: View {
           .onChange(of: proxy.safeAreaInsets.top) { topSafeAreaInset = $0 }
       }
     }
-    .background(Color(.systemGroupedBackground))
+    .imgly.sheetBackground()
   }
 
   var body: some View {

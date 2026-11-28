@@ -119,7 +119,7 @@ struct ClipView: View {
       // touches; `ClipTrimmingView`'s visual content is hit-test disabled so the clip
       // body falls through to this recognizer.
       .overlay {
-        if clip.allowsSelecting {
+        if clip.allowsSelecting, clip.allowsMoving {
           ClipMoveLongPressGestureView(delegate: movePanDelegate)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

@@ -125,20 +125,9 @@ public enum OnExport {
   /// - Returns: The callback.
   public static func video(mimeType: MIMEType? = nil) -> Callback {
     { engine, eventHandler in
-      guard let page = try engine.scene.getCurrentPage() else {
-        throw EditorError("No page found.")
-      }
-      let pageDuration = try engine.block.getDuration(page)
-      let constraints = (eventHandler as? VideoDurationConstraintsProviding)?
-        .videoDurationConstraints
-        .normalized()
-      let minimumDuration = constraints?.minimumDuration
-      let maximumDuration = constraints?.maximumDuration
-      if let minimumDuration, pageDuration < minimumDuration {
-        eventHandler.send(.showVideoMinLengthAlert(minimumVideoDuration: minimumDuration))
+      guard let exportDuration = try videoExportDuration(engine, eventHandler) else {
         return
       }
-      let exportDuration = maximumDuration.map { min(pageDuration, $0) }
       let (data, contentType) = try await exportVideo(
         engine,
         eventHandler,
@@ -150,6 +139,38 @@ public enum OnExport {
       try data.write(to: url, options: [.atomic])
       eventHandler.send(.exportCompleted { eventHandler.send(.shareFile(url)) })
     }
+  }
+
+  /// A utility that applies the video duration constraints to the export of the current page.
+  ///
+  /// Call it before a video export starts, and pass the result as the `duration` of the export. When the page is
+  /// shorter than the minimum duration, it shows an alert that names the minimum and returns `nil`, so no export
+  /// starts. A page exactly at the minimum exports.
+  ///
+  /// The limits come from the editor's own event handler, the one that `onExport` receives. Any other
+  /// `EditorEventHandler` has no limits, so the result is then the page duration.
+  /// - Parameters:
+  ///   - engine: The used engine.
+  ///   - eventHandler: The used event handler.
+  /// - Returns: The duration in seconds to export: the page duration, cut at the maximum duration. `nil` when the
+  /// page is shorter than the minimum duration.
+  @MainActor
+  public static func videoExportDuration(
+    _ engine: Engine,
+    _ eventHandler: EditorEventHandler,
+  ) throws -> TimeInterval? {
+    guard let page = try engine.scene.getCurrentPage() else {
+      throw EditorError("No page was found.")
+    }
+    let pageDuration = try engine.block.getDuration(page)
+    let constraints = (eventHandler as? VideoDurationConstraintsProviding)?
+      .videoDurationConstraints
+      .normalized()
+    if let minimumDuration = constraints?.minimumDuration, pageDuration < minimumDuration {
+      eventHandler.send(.showVideoMinLengthAlert(minimumVideoDuration: minimumDuration))
+      return nil
+    }
+    return constraints?.maximumDuration.map { min(pageDuration, $0) } ?? pageDuration
   }
 
   /// A utility that calls `BlockAPI.export`.
@@ -439,22 +460,20 @@ public enum OnChanged {
       if state.editorViewMode == .edit {
         try context.engine.showPage(state.pageIndex)
       } else if state.editorViewMode == .preview {
-        Task {
-          // Disable camera clamping.
-          let scene = try context.engine.getScene()
-          if try context.engine.scene.unstable_isCameraZoomClampingEnabled(scene) {
-            try context.engine.scene.unstable_disableCameraZoomClamping()
-          }
-          if try context.engine.scene.unstable_isCameraPositionClampingEnabled(scene) {
-            try context.engine.scene.unstable_disableCameraPositionClamping()
-          }
-          let layoutAxis: LayoutAxis = state.verticalSizeClass == .compact ? .horizontal : .vertical
-          try context.engine.showAllPages(layout: layoutAxis)
-          try context.engine.block.deselectAll()
-          let page = state.pageIndex
-          let pageID = try context.engine.getPage(page)
-          try await context.engine.zoomToBlock(pageID, with: state.insets)
+        // Disable camera clamping.
+        let scene = try context.engine.getScene()
+        if try context.engine.scene.unstable_isCameraZoomClampingEnabled(scene) {
+          try context.engine.scene.unstable_disableCameraZoomClamping()
         }
+        if try context.engine.scene.unstable_isCameraPositionClampingEnabled(scene) {
+          try context.engine.scene.unstable_disableCameraPositionClamping()
+        }
+        let layoutAxis: LayoutAxis = state.verticalSizeClass == .compact ? .horizontal : .vertical
+        try context.engine.showAllPages(layout: layoutAxis)
+        try context.engine.block.deselectAll()
+        let page = state.pageIndex
+        let pageID = try context.engine.getPage(page)
+        try context.engine.zoomToBlock(pageID, with: state.insets)
       }
     default:
       break

@@ -85,6 +85,11 @@ struct ClipTrimmingView: View {
     clip.duration ?? timeline.totalDuration - clip.timeOffset
   }
 
+  /// The footage beyond the clip's edges, which the handle icons, the placeholder and the trim preview show.
+  var footageBeyondEdges: (left: CMTime, right: CMTime) {
+    clip.footageBeyondEdges(trimLength: duration)
+  }
+
   /// Adjacent neighbours in the same track for collision detection in multi-clip tracks.
   var neighborBounds: (previousEnd: CMTime?, nextStart: CMTime?) {
     let dataSource = interactor.timelineProperties.dataSource
@@ -317,10 +322,10 @@ struct ClipTrimmingView: View {
           .frame(width: timeline.convertToPoints(time: footageDuration))
           // Including the clip spacing would make trimming feel less accurate (1/2)
           // .padding(.trailing, clipSpacing)
-          .padding(.leading, -timeline.convertToPoints(time: clip.trimOffset
+          .padding(.leading, -timeline.convertToPoints(time: footageBeyondEdges.left
               + startTrimDurationDelta
               - startTrimOvershoot))
-          .padding(.trailing, -timeline.convertToPoints(time: footageDuration - duration - clip.trimOffset
+          .padding(.trailing, -timeline.convertToPoints(time: footageBeyondEdges.right
               - endTrimDurationDelta
               - endTrimOvershoot))
         }
@@ -347,15 +352,14 @@ struct ClipTrimmingView: View {
       // Left and right handle icons
       .overlay(alignment: .leading) {
         let hasLeadingOvershoot = !clip
-          .isLooping && ((clip.trimOffset + startTrimDurationDelta).seconds > 0 || !clip.allowsTrimming)
+          .isLooping && ((footageBeyondEdges.left + startTrimDurationDelta).seconds > 0 || !clip.allowsTrimming)
         ClipTrimHandleIconView(style: hasLeadingOvershoot ? .left : .neutral,
                                color: .white)
           .offset(x: -11)
       }
       .overlay(alignment: .trailing) {
-        let footageDuration = clip.effectiveFootageDuration ?? CMTime(seconds: 0)
         let hasTrailingOvershoot = clip
-          .isLooping || (footageDuration - clip.trimOffset - duration - endTrimDurationDelta).seconds > 0
+          .isLooping || (footageBeyondEdges.right - endTrimDurationDelta).seconds > 0
         ClipTrimHandleIconView(style: hasTrailingOvershoot || !clip.allowsTrimming ? .right : .neutral,
                                color: .white)
           .offset(x: 11)
@@ -454,19 +458,19 @@ struct ClipTrimmingView: View {
     // then overruns both the neighbour and the footage clamp into an overlap.
     let minDuration = min(duration, configuration.minDuration(for: clip.clipType))
 
+    // `duration` is transition-projected. Reserve the hidden transition halves at the trim end as Android does, so
+    // the drag handle never promises source footage that `setTrimLength` will clamp after release.
+    let footageRoom = clip.footageBeyondEdges(
+      trimLength: duration + clip.transitionTrimLead + clip.transitionTrimTail,
+    )
+
     switch draggingType {
     case .none:
       break
 
     case .trimStart:
-      var maxNegativeDelta: CMTime
+      var maxNegativeDelta = clip.maxLeadingTrimDelta
       let maxPositiveDelta: CMTime
-
-      if clip.effectiveFootageDuration != nil {
-        maxNegativeDelta = clip.isLooping ? .negativeInfinity : clip.trimOffset.imgly.makeNegative()
-      } else {
-        maxNegativeDelta = clip.isInBackgroundTrack ? .negativeInfinity : clip.timeOffset.imgly.makeNegative()
-      }
 
       // In multi-clip tracks, the left edge can be pushed past the previous clip's end
       // if that clip is unlocked and has room to shift left. The clamp matches the
@@ -495,8 +499,7 @@ struct ClipTrimmingView: View {
       }
 
       // Show solo playback for this clip:
-      let scrubPosition = clip.trimOffset + constrainedDelta
-      interactor.scrub(clip: clip, time: scrubPosition)
+      interactor.scrub(clip: clip, time: clip.trimPreviewTime(startDelta: constrainedDelta, edge: .zero))
 
       // Only snap the left handle for clips that can have a time offset
       guard !clip.isInBackgroundTrack else {
@@ -548,13 +551,9 @@ struct ClipTrimmingView: View {
       let maxNegativeDelta: CMTime
       var maxPositiveDelta: CMTime
 
-      if let footageDuration = clip.effectiveFootageDuration, !clip.isLooping {
+      if clip.effectiveFootageDuration != nil, !clip.isLooping {
         maxNegativeDelta = (duration - minDuration).imgly.makeNegative()
-        // `duration` is transition-projected. Reserve the hidden transition
-        // halves as Android does so the drag handle never promises source
-        // footage that `setTrimLength` will clamp after release.
-        maxPositiveDelta = footageDuration - clip.trimOffset -
-          clip.transitionTrimLead - clip.transitionTrimTail - duration
+        maxPositiveDelta = footageRoom.right
       } else {
         maxNegativeDelta = duration.imgly.makeNegative() + minDuration
         maxPositiveDelta = .positiveInfinity
@@ -622,8 +621,7 @@ struct ClipTrimmingView: View {
       }
 
       // Show solo playback for this clip:
-      let scrubPosition = clip.trimOffset + duration + endTrimDurationDelta
-      interactor.scrub(clip: clip, time: scrubPosition)
+      interactor.scrub(clip: clip, time: clip.trimPreviewTime(startDelta: .zero, edge: duration + endTrimDurationDelta))
     }
   }
 
@@ -653,7 +651,7 @@ struct ClipTrimmingView: View {
     // `Clip` timing is transition-projected for rendering. The interactor resolves
     // these rendered bounds against the post-edit transition inset before writing.
     let renderedTimeOffset = max(.zero, clip.timeOffset + startTrimDurationDelta)
-    let trimOffset = clip.trimOffset + startTrimDurationDelta
+    let trimOffset = clip.trimOffset(movingLeftEdgeBy: startTrimDurationDelta, rightEdgeBy: endTrimDurationDelta)
     let renderedDuration = duration + endTrimDurationDelta - startTrimDurationDelta
 
     // Preview offsets are rendered, transition-projected values. Do not persist

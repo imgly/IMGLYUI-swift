@@ -25,8 +25,9 @@ struct PropertyNavigationLink<T: MappedEnum & Labelable>: View {
         binding.wrappedValue = value
       }
     }
+    let sections = { [values] }
 
-    NavigationLinkPicker(title: title, data: [values], selection: selection) { value, isSelected in
+    NavigationLinkPicker(title: title, data: sections, selection: selection) { value, isSelected in
       Label {
         Text(value.localizedStringResource)
       } icon: {
@@ -34,9 +35,7 @@ struct PropertyNavigationLink<T: MappedEnum & Labelable>: View {
       }
       .labelStyle(.icon(hidden: !isSelected))
     } linkLabel: { selection in
-      if let selection {
-        Text(selection.localizedStringResource)
-      }
+      selection.map { Text($0.localizedStringResource) } ?? Text(verbatim: "")
     }
   }
 }

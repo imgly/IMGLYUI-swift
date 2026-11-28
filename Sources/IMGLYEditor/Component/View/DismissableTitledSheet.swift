@@ -27,6 +27,10 @@ import SwiftUI
   let title: LocalizedStringResource
   let content: () -> Content
 
+  @Environment(\.imglyIsColumnSheet) private var isColumnSheet
+  /// Owned here, so a page closes when the sheet's type changes.
+  @StateObject private var navigation = ColumnSheetNavigation()
+
   @_spi(Internal) public init(_ title: LocalizedStringResource, @ViewBuilder content: @escaping () -> Content) {
     self.title = title
     self.content = content
@@ -34,9 +38,14 @@ import SwiftUI
 
   @_spi(Internal) public var body: some View {
     NavigationView {
-      content()
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationTitle(Text(title))
+      if isColumnSheet, let page = navigation.page {
+        ColumnPageView(page: page) { navigation.page = nil }
+      } else {
+        content()
+          .navigationBarTitleDisplayMode(.inline)
+          .navigationTitle(Text(title))
+          .environment(\.imglyColumnSheetNavigation, isColumnSheet ? navigation : nil)
+      }
     }
     .navigationViewStyle(.stack)
     .introspect(.navigationStack, on: .iOS(.v16...)) { navigationController in

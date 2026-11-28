@@ -124,7 +124,7 @@ struct TransitionOptions: View {
         }
       }
     }
-    .background(Color(.systemGroupedBackground))
+    .imgly.sheetBackground()
     .onAppear {
       refreshTrackAction()
     }

@@ -11,6 +11,7 @@ extension ClipSpeedOptions {
 
     private let interactor: Interactor
     private let timelineConfiguration: TimelineConfiguration
+    /// `state` reads it, so a new selection must redraw the rows.
     @Published private var selectionID: DesignBlockID?
     private var wasOverAudioCutoff = false
     private var toastTask: Task<Void, Never>?
@@ -29,6 +30,7 @@ extension ClipSpeedOptions {
           isVideo: false,
           isAudio: false,
           maxSpeed: ClipSpeedDefaults.maxSpeed,
+          reversePlaybackBlock: nil,
         )
       }
       guard let playbackBlock = playbackControlBlock(engine: engine, designBlock: id) else {
@@ -39,6 +41,7 @@ extension ClipSpeedOptions {
           isVideo: false,
           isAudio: false,
           maxSpeed: ClipSpeedDefaults.maxSpeed,
+          reversePlaybackBlock: nil,
         )
       }
 
@@ -52,6 +55,7 @@ extension ClipSpeedOptions {
       }
       let playbackFillType = try? FillType(rawValue: engine.block.getType(playbackBlock))
       let maxSpeed = isAudio ? ClipSpeedDefaults.audioMaxSpeed : ClipSpeedDefaults.maxSpeed
+      let supportsReversePlayback = (try? engine.block.supportsReversePlayback(playbackBlock)) == true
 
       return .init(
         speed: speed,
@@ -60,6 +64,7 @@ extension ClipSpeedOptions {
         isVideo: playbackFillType == .video,
         isAudio: isAudio,
         maxSpeed: maxSpeed,
+        reversePlaybackBlock: supportsReversePlayback ? playbackBlock : nil,
       )
     }
 
@@ -81,15 +86,16 @@ extension ClipSpeedOptions {
     /// does not apply.
     var durationBounds: ClosedRange<Double> {
       let state = state
-      guard let durationSeconds = state.durationSeconds else { return 0 ... 0 }
-      let baseDuration = durationSeconds * Double(state.speed)
-      let minDuration = max(
-        baseDuration / Double(state.maxSpeed),
-        timelineConfiguration.minClipDuration.seconds,
+      guard let durationSeconds = state.durationSeconds, let baseDuration = fullSpeedDuration() else { return 0 ... 0 }
+      // A scene can save a duration that no speed reaches, so the range keeps it,
+      // and a step from it moves only toward the durations a speed reaches.
+      let minDuration = min(
+        max(baseDuration / Double(state.maxSpeed), timelineConfiguration.minClipDuration.seconds),
+        durationSeconds,
       )
       // Never let a large configured `minClipDuration` push the lower bound
       // past the upper one: `ClosedRange` traps on construction if it did.
-      let maxDuration = max(baseDuration / Double(ClipSpeedDefaults.minSpeed), minDuration)
+      let maxDuration = max(baseDuration / Double(ClipSpeedDefaults.minSpeed), minDuration, durationSeconds)
       return minDuration ... maxDuration
     }
 
@@ -131,15 +137,16 @@ extension ClipSpeedOptions {
 
       do {
         if try engine.block.supportsDuration(id), newSpeed > 0 {
-          let currentDuration = try engine.block.getDuration(id)
-          let currentSpeed = try engine.block.getPlaybackSpeed(playbackBlock)
-          let newDuration = (currentDuration * Double(currentSpeed)) / Double(newSpeed)
+          let newDuration = try fullSpeedDuration(engine: engine, designBlock: id, playbackBlock: playbackBlock)
+            / Double(newSpeed)
           if !isParentBackgroundTrack(engine: engine, block: id),
              detectClipCollision(engine: engine, block: id, newDuration: newDuration) {
             try moveClipToNewTrack(engine: engine, block: id)
           }
         }
         try engine.block.setPlaybackSpeed(playbackBlock, speed: newSpeed)
+        // The sheet reads `state` through this view model, not the interactor, so it redraws only for this send.
+        objectWillChange.send()
         interactor.objectWillChange.send()
       } catch {
         interactor.handleError(error)
@@ -150,13 +157,33 @@ extension ClipSpeedOptions {
     /// covers only a configured `minClipDuration` of zero or less.
     private func applyDuration(_ newDuration: Double) {
       let state = state
-      guard state.isEnabled, let durationSeconds = state.durationSeconds, newDuration > 0 else { return }
-      let baseDuration = durationSeconds * Double(state.speed)
+      // A step or a typed value at a bound that only the current duration sets
+      // arrives unchanged, and no speed may reach it, so writing it changes nothing.
+      guard state.isEnabled, let durationSeconds = state.durationSeconds, newDuration > 0,
+            newDuration != durationSeconds, let baseDuration = fullSpeedDuration() else { return }
       let newSpeed = NumberStepperMath.clamped(
         baseDuration / newDuration,
         to: Double(ClipSpeedDefaults.minSpeed) ... Double(state.maxSpeed),
       )
       applySpeed(Float(newSpeed))
+    }
+
+    /// The selected clip's duration at 1x, or `nil` without a selected clip.
+    private func fullSpeedDuration() -> Double? {
+      guard let id = selectionID, let engine = interactor.engine,
+            let playbackBlock = playbackControlBlock(engine: engine, designBlock: id) else { return nil }
+      return try? fullSpeedDuration(engine: engine, designBlock: id, playbackBlock: playbackBlock)
+    }
+
+    /// A speed change sets the duration to the trim length divided by the speed, and a scene can save a shorter
+    /// duration, so the trim length decides once the resource has loaded.
+    private func fullSpeedDuration(engine: Engine, designBlock: DesignBlockID,
+                                   playbackBlock: DesignBlockID) throws -> Double {
+      let speed = try Double(engine.block.getPlaybackSpeed(playbackBlock))
+      if try engine.block.supportsTrim(playbackBlock), try engine.block.unstable_isAVResourceLoaded(playbackBlock) {
+        return try engine.block.getTrimLength(playbackBlock) * speed
+      }
+      return try engine.block.getDuration(designBlock) * speed
     }
 
     private func playbackControlBlock(engine: Engine, designBlock: DesignBlockID) -> DesignBlockID? {

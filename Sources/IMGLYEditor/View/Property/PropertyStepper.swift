@@ -17,6 +17,7 @@ struct PropertyStepper<T: MappedType & BinaryFloatingPoint>: View {
   let propertyBlock: PropertyBlock?
   let selection: Interactor.BlockID?
   let defaultValue: T?
+  let valueLabel: String?
 
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
@@ -30,7 +31,8 @@ struct PropertyStepper<T: MappedType & BinaryFloatingPoint>: View {
        getter: @escaping Interactor.PropertyGetter<T> = Interactor.Getter.get(),
        propertyBlock: PropertyBlock? = nil,
        selection: Interactor.BlockID? = nil,
-       defaultValue: T? = nil) {
+       defaultValue: T? = nil,
+       valueLabel: String? = nil) {
     self.title = title
     self.bounds = bounds
     self.step = step
@@ -42,6 +44,7 @@ struct PropertyStepper<T: MappedType & BinaryFloatingPoint>: View {
     self.propertyBlock = propertyBlock
     self.selection = selection
     self.defaultValue = defaultValue
+    self.valueLabel = valueLabel
   }
 
   private var binding: Binding<T> {
@@ -78,7 +81,7 @@ struct PropertyStepper<T: MappedType & BinaryFloatingPoint>: View {
   private var field: some View {
     NumberStepperField(
       value: binding, title: title, bounds: bounds,
-      step: step, unit: unit, decimals: decimals,
+      step: step, unit: unit, decimals: decimals, valueLabel: valueLabel,
     ) { isEditing in
       // Called once per press, hold, typed edit, or VoiceOver adjustment, so
       // a hold adds one undo step.

@@ -1,6 +1,11 @@
 import SwiftUI
 
 /// A style that represents the presentation behavior of a sheet.
+///
+/// In the trailing column of ``EditorLayout/sideBySide`` the editor draws its built-in sheets itself and sizes their
+/// detents: the `PresentationDetent.imgly` detents, `.medium` and `.large`. A `.height(_:)`, `.fraction(_:)` or custom
+/// detent shows at the height of `PresentationDetent.imgly.medium` there. The asset library sheets and custom sheets
+/// stay system sheets in that layout, with the system's detents.
 public struct SheetStyle: Hashable {
   let isFloating: Bool
   var detent: PresentationDetent

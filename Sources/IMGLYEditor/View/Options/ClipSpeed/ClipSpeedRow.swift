@@ -18,24 +18,20 @@ struct ClipSpeedRow<T: BinaryFloatingPoint>: View {
 
   var body: some View {
     // At accessibility sizes the label goes above the control.
-    Group {
-      if dynamicTypeSize.isAccessibilitySize {
-        VStack(alignment: .leading, spacing: 8) {
-          label
-          field
-        }
-        .padding(.vertical, 8)
-      } else {
-        HStack(spacing: 12) {
-          label
-          Spacer(minLength: 0)
-          field
-        }
+    if dynamicTypeSize.isAccessibilitySize {
+      VStack(alignment: .leading, spacing: 8) {
+        label
+        field
+      }
+      // The row has no vertical insets, so the stacked label and field need their own.
+      .padding(.vertical, 8)
+    } else {
+      HStack(spacing: 12) {
+        label
+        Spacer(minLength: 0)
+        field
       }
     }
-    // The field grows with Dynamic Type, so a fixed height would clip it.
-    .frame(minHeight: ClipSpeedDefaults.rowHeight)
-    .padding(.horizontal, 16)
   }
 
   private var label: some View {

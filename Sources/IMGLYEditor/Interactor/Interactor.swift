@@ -37,6 +37,8 @@ import SwiftUI
   }
 
   let fontLibrary = FontLibrary()
+  /// The last font upload. Uploads of one family merge into one asset, so each one waits for the one before.
+  var fontUploadTask: Task<Void, Never>?
 
   @Published @_spi(Internal) public private(set) var isCreating = true
   @Published private(set) var viewMode = EditorViewMode.edit
@@ -50,6 +52,9 @@ import SwiftUI
 
   @Published private(set) var isExporting = false
   @Published @_spi(Internal) public private(set) var isAddingAsset = false
+  /// The page index that a page template tapped in the library is inserted at. Set when the page overview opens the
+  /// page-template library.
+  private(set) var pageTemplateInsertIndex: Int?
 
   @Published var error = AlertState()
   @Published var sheet = SheetState() {
@@ -94,6 +99,29 @@ import SwiftUI
   /// Height of the presented sheet in the canvas coordinate space, 0 when no sheet is shown.
   @Published var presentedSheetHeight: CGFloat = 0
 
+  /// Whether the editor shows the panels in a trailing column. There the editor draws the sheet inside the column
+  /// instead of presenting it on the window, so the sheet covers no part of the canvas.
+  @Published var isSideBySideLayout = false
+
+  /// The value of ``EditorState/layout``.
+  var shownLayout: EditorLayout {
+    isSideBySideLayout ? .sideBySide : .stacked
+  }
+
+  var isWindowSheetPresented: Bool {
+    sheet.isPresented && !isColumnSheetPresented
+  }
+
+  var isColumnSheetPresented: Bool {
+    sheet.isPresented && isSideBySideLayout && !opensAsSystemSheet
+  }
+
+  /// The asset library and custom sheets keep the system sheet in side by side: content with its own
+  /// `NavigationStack`, drawn in the editor, pops the editor off a host's `NavigationStack(path:)`.
+  var opensAsSystemSheet: Bool {
+    sheet.type is SheetTypes.LibraryAdd || sheet.type is SheetTypes.LibraryReplace || sheet.type is SheetTypes.Custom
+  }
+
   /// Whether the bottom panel keeps its full height while a sheet is presented. In compact height
   /// the panel must collapse — sheet detents shrink but the timeline does not, otherwise a band of
   /// bare timeline chrome stays exposed above the sheet. Voiceover is the exception: its draft
@@ -129,6 +157,7 @@ import SwiftUI
   @Published private(set) var historyVersion = 0
   @Published private var isKeyboardPresented = false
   @Published private(set) var isDefaultZoomLevel = false
+  @Published private(set) var canvasChrome = CanvasChromeState()
   @Published var isCameraSheetShown = false
   @Published var isSystemCameraShown = false
   @Published var isImagePickerShown = false
@@ -193,15 +222,35 @@ import SwiftUI
 
   var defaultPinchAction: String = ""
 
+  /// The crop scale that straightening returns to. Kept here and not in `CropOptions`, for the reason at
+  /// `SheetState.detentBeforeEditing`. A crop sheet that opens clears it, and `CropOptions` sets it when it appears.
+  /// Not published, because the crop sheet writes it on each frame of a pinch and reads it only when the rotation
+  /// changes.
+  var cropMinScaleRatio: Float?
+
+  /// The crop translation that Reset in the crop sheet compares with. Kept here and not in `CropOptionsSheet`, for the
+  /// reason at `SheetState.detentBeforeEditing`. A crop sheet that opens clears it.
+  @Published var cropResetTranslation: CropResetTranslation?
+
   var pageCount: Int {
     (try? engine?.getSortedPages().count) ?? 0
   }
 
-  func generatePageThumbnail(_ id: BlockID, height: CGFloat, scale: CGFloat) async throws -> UIImage {
+  // MARK: - Page Thumbnails
+
+  /// Thumbnail queue, cache, and delivery for the page overview (see `PageThumbnailProvider`).
+  private let pageThumbnails = PageThumbnailProvider()
+
+  func cachedPageThumbnail(_ id: BlockID, height: CGFloat, scale: CGFloat) -> UIImage? {
+    guard let engine else { return nil }
+    return pageThumbnails.cachedThumbnail(id, height: height, scale: scale, engine: engine)
+  }
+
+  func pageThumbnail(_ id: BlockID, height: CGFloat, scale: CGFloat) async throws -> UIImage {
     guard let engine else {
       throw Error(errorDescription: "Engine unavailable.")
     }
-    return try await engine.block.generatePageThumbnail(id, height: height, scale: scale)
+    return try await pageThumbnails.thumbnail(id, height: height, scale: scale, engine: engine)
   }
 
   var isCanvasHitTestingEnabled: Bool {
@@ -308,7 +357,8 @@ import SwiftUI
     stateTask?.cancel()
     eventTask?.cancel()
     sceneTask?.cancel()
-    zoom.task?.cancel()
+    zoomTask?.cancel()
+    canvasRevealTask?.cancel()
     exportTask?.cancel()
     zoomLevelTask?.cancel()
     historyTask?.cancel()
@@ -333,6 +383,11 @@ import SwiftUI
     blockStateTask = observeBlockStates()
     onLoadedTask?.cancel()
     keyboardPublisher.assign(to: &$isKeyboardPresented)
+    keyboardHeightPublisher
+      .sink { [weak self] height in
+        self?.updateCanvasChrome { $0.keyboard = height }
+      }
+      .store(in: &cancellables)
   }
 
   func onWillDisappear() {
@@ -344,7 +399,8 @@ import SwiftUI
     stateTask?.cancel()
     eventTask?.cancel()
     sceneTask?.cancel()
-    zoom.task?.cancel()
+    zoomTask?.cancel()
+    canvasRevealTask?.cancel()
     exportTask?.cancel()
     zoomLevelTask?.cancel()
     historyTask?.cancel()
@@ -353,7 +409,9 @@ import SwiftUI
     onLoadedTask?.cancel()
     assetSourceUpdatedTask?.cancel()
     blockStateTask?.cancel()
+    pageThumbnails.shutDown()
     _engine = nil
+    isSceneLoaded = false
     timelineProperties.timeline = nil
     timelineProperties.thumbnailsManager.destroyProviders()
     blockTasks.forEach { $0.value.cancel() }
@@ -381,8 +439,13 @@ import SwiftUI
   private var stateTask: Task<Void, Never>?
   private var eventTask: Task<Void, Never>?
   private var sceneTask: Task<Void, Never>?
-  private var zoom: (task: Task<Void, Never>?, toTextCursor: Bool) = (nil, false)
   private var safeAreaInsets = EdgeInsets()
+  private var isSceneLoaded = false
+  private var zoomTask: Task<Void, Never>?
+  /// Decides which measured bottom inset the zoom follows.
+  /// The page size the remembered default zoom level was fitted to.
+  private var defaultZoomPageSize: CGSize?
+  private var canvasRevealTask: Task<Void, Never>?
   private var exportTask: Task<Void, Never>?
   private var exportGeneration = 0
   /// Counts the undo history changes, so a change that waits can tell that the user changed something in between.
@@ -479,6 +542,10 @@ extension Interactor {
 
   func isLinearGradientFill(_ id: DesignBlockID?, _ propertyBlock: PropertyBlock = .fill) -> Bool {
     colorFillType(id, propertyBlock) == .gradient
+  }
+
+  func isConicalGradientFill(_ id: DesignBlockID?, _ propertyBlock: PropertyBlock = .fill) -> Bool {
+    colorFillType(id, propertyBlock) == .conicalGradient
   }
 
   func canPaintStrokeWithFill(_ id: BlockID?) -> Bool {
@@ -622,6 +689,24 @@ extension Interactor {
         didChange = true
       }
       return try (completion?(engine, blocks, didChange) ?? false) || didChange
+    }
+  }
+
+  /// Inserts a soft hyphen (U+00AD) at the text cursor, replacing the selection, and puts the cursor after it.
+  func insertSoftHyphen(_ id: BlockID?) {
+    guard let engine, let id else { return }
+    do {
+      guard let range = try engine.block.getTextCursorRange() else { return }
+      let text = try engine.block.getString(id, property: "text/text")
+      let offset = text.distance(from: text.startIndex, to: range.lowerBound)
+      try engine.block.replaceText(id, text: "\u{00AD}", in: range)
+      // The soft hyphen is one grapheme of its own, so the cursor moves one grapheme past the insert.
+      let updated = try engine.block.getString(id, property: "text/text")
+      let cursor = updated.index(updated.startIndex, offsetBy: offset + 1)
+      try engine.block.setTextCursorRange(cursor ..< cursor)
+      try engine.editor.addUndoStep()
+    } catch {
+      handleError(error)
     }
   }
 
@@ -1029,6 +1114,54 @@ extension Interactor {
   }
 }
 
+// MARK: - Page templates
+
+extension Interactor {
+  static let pageTemplateMimeType = "application/ubq-page-template"
+
+  /// The asset sources whose assets are page templates.
+  var pageTemplateSourceIDs: [String] {
+    guard let engine else { return [] }
+    return engine.asset.findAllSources().filter {
+      (try? engine.asset.getSupportedMIMETypes(sourceID: $0).contains(Self.pageTemplateMimeType)) ?? false
+    }
+  }
+
+  /// Opens the library of page templates. The template that the user taps is inserted at `index` among the pages.
+  func openPageTemplateLibrary(insertAt index: Int) {
+    let sourceIDs = pageTemplateSourceIDs
+    guard !sourceIDs.isEmpty else { return }
+    pageTemplateInsertIndex = index
+    send(.openSheet(type: .libraryAdd(.imgly.localized("ly_img_editor_asset_library_title_page_templates")) {
+      for sourceID in sourceIDs {
+        AssetLibrarySource.image(
+          .title(.imgly.localized("ly_img_editor_asset_library_section_page_templates")),
+          source: .init(id: sourceID),
+        )
+      }
+    }))
+  }
+
+  private func insertPageTemplate(_ asset: AssetResult, at index: Int) {
+    pageTemplateInsertIndex = nil
+    sheet.isPresented = false
+    guard let engine, let uri = asset.meta?["uri"], let url = URL(string: uri) else {
+      handleError(Error(errorDescription: "Invalid page template."))
+      return
+    }
+    isAddingAsset = true
+    Task(priority: .userInitiated) {
+      defer { isAddingAsset = false }
+      do {
+        let page = try await engine.addPage(fromTemplate: url, at: index)
+        pageOverview.currentPage = page
+      } catch {
+        handleError(error)
+      }
+    }
+  }
+}
+
 // MARK: - AssetLibraryInteractor
 
 extension Interactor: AssetLibraryInteractor {
@@ -1083,6 +1216,10 @@ extension Interactor: AssetLibraryInteractor {
     guard let engine else {
       return
     }
+    if let index = pageTemplateInsertIndex, asset.meta?["mimeType"] == Self.pageTemplateMimeType {
+      insertPageTemplate(asset, at: index)
+      return
+    }
     isAddingAsset = true
     sheet.isPresented = false
 
@@ -1095,8 +1232,7 @@ extension Interactor: AssetLibraryInteractor {
           // If replacing GIFs/looping videos with non-looping videos
           // we need to set the properties for the fill based on the new\
           // asset. This will be part of the engine later.
-          if try engine.block.supportsFill(id) {
-            let fillID = try engine.block.getFill(id)
+          if try engine.block.supportsFill(id), let fillID = try engine.block.getFill(id) {
             if try engine.block.supportsPlaybackControl(fillID) {
               if let looping = asset.looping {
                 try engine.block.setLooping(fillID, looping: looping)
@@ -1129,8 +1265,7 @@ extension Interactor: AssetLibraryInteractor {
           }
 
           var trimID = id
-          if try engine.block.supportsFill(id) {
-            let fillID = try engine.block.getFill(id)
+          if try engine.block.supportsFill(id), let fillID = try engine.block.getFill(id) {
             let fillType = try engine.block.getType(fillID)
             if fillType == FillType.video.rawValue {
               try await engine.block.forceLoadAVResource(fillID)
@@ -1209,8 +1344,7 @@ extension Interactor: AssetLibraryInteractor {
               try engine.block.setMetadata(id, key: "name", value: label)
             }
 
-            if try engine.block.supportsFill(id) {
-              let fillID = try engine.block.getFill(id)
+            if try engine.block.supportsFill(id), let fillID = try engine.block.getFill(id) {
               let fillType = try engine.block.getType(fillID)
               if fillType == FillType.video.rawValue {
                 // Wait for the video data to load
@@ -1382,9 +1516,6 @@ extension Interactor {
         } else {
           try await resizePages()
         }
-        // Wait for the pending zoom Task to finish before committing the undo step so the snapshot captures the
-        // post-resize camera position (otherwise undo/redo of fixedSize presets restores a stale camera).
-        await zoom.task?.value
         try engine?.editor.addUndoStep()
       } catch {
         handleError(error)
@@ -1595,12 +1726,15 @@ extension Interactor {
             sourceID: "ly.img.typeface",
           )
         }
+        try await setUpFontUploads(engine)
 
         try configureTimeline()
         self.zoomLevelChanged(forceUpdate: true)
 
         // Reset history only once after onCreate!
         try engine.editor.resetHistory()
+
+        isSceneLoaded = true
       } catch {
         // Closing the editor cancels this task, and with it a scene load in `onCreate`. That is no error of the host.
         if !Task.isCancelled {
@@ -1623,13 +1757,18 @@ extension Interactor {
     )
 
     try applySafeAreaInsets(engine)
-    let zoomLevel = try await engine.zoomToPage(
+    // A fit to the camera's 1×1 default would remember a wrong default zoom level. The zoom of the canvas layout comes
+    // next, waits for the size and fits the page then.
+    guard (try? engine.hasCanvasSize()) != false else {
+      return
+    }
+    let zoomLevel = try engine.zoomToPage(
       page,
       zoomModel.defaultInsets,
       zoomModel: zoomModel,
     )
     if let zoomLevel {
-      zoomModel.defaultZoomLevel = zoomLevel
+      rememberDefaultZoom(zoomLevel)
     }
   }
 
@@ -1685,6 +1824,7 @@ extension Interactor {
       canvasGeometry: zoom.canvasGeometry,
       sheetGeometry: zoom.sheetGeometry,
       layoutDirection: zoom.layoutDirection ?? .leftToRight,
+      isSheetClosing: event.isSheetClosed,
     )
     safeAreaInsets = zoomParameters.safeAreaInsets
     resizedCanvasFitZoomLevel = if case .canvasGeometryChanged = event {
@@ -1717,6 +1857,8 @@ extension Interactor {
   func updateZoom(for event: ZoomEvent,
                   // swiftlint:disable:next large_tuple
                   with zoom: (insets: EdgeInsets?, canvasHeight: CGFloat, padding: CGFloat)) {
+    // The canvas size reaches the model even for a frame the camera sits out, so a later zoom measures against
+    // the canvas it has rather than the one before the rotation.
     if zoomModel.defaultPadding != zoom.padding {
       zoomModel.defaultPadding = zoom.padding
     }
@@ -1757,18 +1899,26 @@ extension Interactor {
       zoomModel.defaultInsets = zoom.insets ?? EdgeInsets()
       updateZoom(with: zoom.insets, canvasHeight: zoom.canvasHeight)
     case .sheetClosed:
-      // Reset zoom insets because they could have been overwritten by canvas geometry changes
-      // (e.g. triggered by device orientation changes or keyboard) while sheet was open and
-      // potentially floating (without affecting zoom).
-      zoomModel.defaultInsets = zoom.insets ?? EdgeInsets()
-      updateZoom(
-        with: zoom.insets,
-        canvasHeight: zoom.canvasHeight,
-        clampOnly: sheet.isFloating,
-      )
+      zoomForClosedSheet(insets: zoom.insets, canvasHeight: zoom.canvasHeight)
     case let .textCursorChanged(value):
       zoomToText(with: zoom.insets, canvasHeight: zoom.canvasHeight, cursorPosition: value)
     }
+  }
+
+  /// The zoom for a sheet that has gone, or none when another sheet takes its place.
+  ///
+  /// The insets reset either way, because a canvas geometry change while the sheet was open, from a rotation or
+  /// the keyboard, overwrites them without affecting the zoom of a floating sheet.
+  private func zoomForClosedSheet(insets: EdgeInsets?, canvasHeight: CGFloat) {
+    zoomModel.defaultInsets = insets ?? EdgeInsets()
+    // The replacement zooms from its own geometry, and it lands where the camera already is, so fitting the page
+    // without a sheet in between is a trip out and straight back.
+    guard nextSheet == nil else {
+      return
+    }
+    // In side by side the close keeps a zoom that the user chose under the sheet. The zoom for a custom sheet that does
+    // not float is the default zoom, so its close still fits the page again.
+    updateZoom(with: insets, canvasHeight: canvasHeight, clampOnly: sheet.isFloating || isSideBySideLayout)
   }
 
   @_spi(Internal) public func zoomToPage(withAdditionalPadding padding: CGFloat) {
@@ -1782,68 +1932,149 @@ extension Interactor {
     zoomToPage: Bool = false,
     clampOnly: Bool = false,
   ) {
-    let lastTask = zoom.task
-    lastTask?.cancel()
+    guard isSceneLoaded else {
+      // There is no scene to zoom until `sceneTask` finishes, so a starting session's zooms are the
+      // only ones that cannot run on the caller's stack.
+      zoomTask?.cancel()
+      zoomTask = Task {
+        _ = await sceneTask?.result
+        if Task.isCancelled {
+          return
+        }
+        performZoom(with: insets, canvasHeight: canvasHeight, zoomToPage: zoomToPage, clampOnly: clampOnly)
+      }
+      return
+    }
+    // A zoom queued just before the scene finished loading resumes after this one and would otherwise apply its
+    // older insets on top.
+    zoomTask?.cancel()
+    performZoom(with: insets, canvasHeight: canvasHeight, zoomToPage: zoomToPage, clampOnly: clampOnly)
+  }
 
-    zoom.toTextCursor = false
-    zoom.task = Task {
-      _ = await sceneTask?.result
-      _ = await lastTask?.result
-      if Task.isCancelled {
+  /// Runs `zoom` once the camera has a size, or after five seconds without one.
+  private func zoomAfterCanvasSize(_ zoom: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+    Task { [weak self] in
+      let deadline = ContinuousClock.now + .seconds(5)
+      while !Task.isCancelled, ContinuousClock.now < deadline, let engine = self?.engine,
+            (try? engine.hasCanvasSize()) == false {
+        try? await Task.sleep(for: .milliseconds(16))
+      }
+      if !Task.isCancelled {
+        zoom()
+      }
+    }
+  }
+
+  /// Applies the zoom on the caller's stack, so the camera lands in the same frame as the layout change that asked
+  /// for it. Every value it reads is main actor state that the caller already observed. Before the canvas has a
+  /// drawable size, the zoom waits for it in `zoomTask` instead, for at most five seconds.
+  private func performZoom(
+    with insets: EdgeInsets?,
+    canvasHeight: CGFloat,
+    zoomToPage: Bool,
+    clampOnly: Bool,
+    waitsForCanvasSize: Bool = true,
+  ) {
+    do {
+      if let engine {
+        try applySafeAreaInsets(engine)
+        // On a slow device the canvas can lay out before its Metal view has a drawable size. A fit to the 1×1 default
+        // leaves the camera far from the page, and the reveal would show the empty canvas. The size can arrive without
+        // an engine update, so the zoom polls for it. A canvas that never gets one still zooms and reveals.
+        if waitsForCanvasSize, (try? engine.hasCanvasSize()) == false {
+          zoomTask = zoomAfterCanvasSize { [weak self] in
+            self?.performZoom(with: insets, canvasHeight: canvasHeight, zoomToPage: zoomToPage, clampOnly: clampOnly,
+                              waitsForCanvasSize: false)
+          }
+          return
+        }
+      }
+      if !isPreviewMode {
+        if sheet.isFloating, isWindowSheetPresented {
+          return
+        }
+        // `.canvasGeometryChanged` derives `zoomToPage` from `previousEditMode`, so entering text mode still asks
+        // for a page zoom, and there the cursor owns the camera.
+        let shouldZoomToPage = zoomToPage && editMode != .text
+        let zoomLevel: Float? = if shouldZoomToPage {
+          try engine?.zoomToPage(page, insets, zoomModel: zoomModel)
+        } else {
+          try engine?.updateZoom(
+            with: insets,
+            and: canvasHeight,
+            clampOnly: clampOnly,
+            pageIndex: page,
+            zoomModel: zoomModel,
+          )
+        }
+        if let zoomLevel {
+          rememberDefaultZoom(zoomLevel)
+        }
+        if editMode == .text {
+          try engine?.zoomToSelectedText(insets, canvasHeight: canvasHeight)
+        }
+      } else {
+        guard let engine else { return }
+        let newViewModeState = OnChanged.ViewModeState(
+          editorViewMode: .preview,
+          pageIndex: page,
+          insets: insets,
+          verticalSizeClass: verticalSizeClass,
+        )
+        try config.callbacks.onChanged(
+          .viewMode(oldValue: viewModeState, newValue: newViewModeState),
+          .init(engine: engine, eventHandler: self),
+        )
+        viewModeState = newViewModeState
+      }
+      revealCanvasIfCreating()
+    } catch {
+      handleError(error)
+    }
+  }
+
+  private var currentPageSize: CGSize? {
+    guard let engine, let pageBlock = try? engine.getPage(page),
+          let width = try? engine.block.getWidth(pageBlock),
+          let height = try? engine.block.getHeight(pageBlock) else {
+      return nil
+    }
+    return CGSize(width: CGFloat(width), height: CGFloat(height))
+  }
+
+  /// Whether the page changed size since the zoom was fitted to it.
+  ///
+  /// Undo and redo resize the page without going through the resize actions, and they move the camera off the
+  /// remembered zoom level, which is the only thing that makes `Engine.updateZoom` fit the page again while a
+  /// block stays selected. So nothing would fit the restored page. An unreadable size means unknown, not
+  /// changed, otherwise a transient read failure moves the camera.
+  private var isPageResizedSinceZoom: Bool {
+    guard let fitted = defaultZoomPageSize, let current = currentPageSize else {
+      return false
+    }
+    return current != fitted
+  }
+
+  /// A zoom level only fits the page it was measured against, so the two are remembered together.
+  private func rememberDefaultZoom(_ zoomLevel: Float) {
+    zoomModel.defaultZoomLevel = zoomLevel
+    defaultZoomPageSize = currentPageSize
+  }
+
+  /// The canvas stays hidden until the first zoom lands, otherwise it appears at the pre-zoom camera. Rearmed by
+  /// every zoom that arrives while creating, so the reveal follows the last one.
+  private func revealCanvasIfCreating() {
+    guard isCreating else {
+      return
+    }
+    canvasRevealTask?.cancel()
+    canvasRevealTask = Task {
+      // Give the engine a frame to render the intended camera even on low-end devices (iPhone X).
+      try? await Task.sleep(for: .milliseconds(100))
+      guard !Task.isCancelled else {
         return
       }
-      do {
-        if let engine {
-          try applySafeAreaInsets(engine)
-        }
-        if !isPreviewMode {
-          if sheet.isFloating, sheet.isPresented {
-            return
-          }
-          // Re-check edit mode at execution time - if we're in text mode now, never zoom to page
-          // even if it was requested earlier. This handles race conditions where the edit mode
-          // changes between when the task was created and when it executes.
-          let effectiveZoomToPage = zoomToPage && editMode != .text
-          let zoomLevel: Float? = if effectiveZoomToPage {
-            try await engine?.zoomToPage(page, insets, zoomModel: zoomModel)
-          } else {
-            try await engine?.updateZoom(
-              with: insets,
-              and: canvasHeight,
-              clampOnly: clampOnly,
-              pageIndex: page,
-              zoomModel: zoomModel,
-            )
-          }
-          if let zoomLevel {
-            zoomModel.defaultZoomLevel = zoomLevel
-          }
-          if editMode == .text {
-            try engine?.zoomToSelectedText(insets, canvasHeight: canvasHeight)
-          }
-        } else {
-          guard let engine else { return }
-          let newViewModeState = OnChanged.ViewModeState(
-            editorViewMode: .preview,
-            pageIndex: page,
-            insets: insets,
-            verticalSizeClass: verticalSizeClass,
-          )
-          try config.callbacks.onChanged(
-            .viewMode(oldValue: viewModeState, newValue: newViewModeState),
-            .init(engine: engine, eventHandler: self),
-          )
-          viewModeState = newViewModeState
-        }
-        if isCreating {
-          // Wait a moment to be sure that the engine rendered the first intended frame after initial zooming before
-          // presenting the canvas even on low-end devices (iPhone X).
-          try await Task.sleep(for: .milliseconds(100))
-          onLoaded()
-        }
-      } catch {
-        handleError(error)
-      }
+      onLoaded()
     }
   }
 
@@ -1851,25 +2082,59 @@ extension Interactor {
     guard editMode == .text, let cursorPosition, cursorPosition != .zero else {
       return
     }
-
-    let lastTask = zoom.task
-    if zoom.toTextCursor {
-      lastTask?.cancel()
+    do {
+      try engine?.zoomToSelectedText(insets, canvasHeight: canvasHeight)
+    } catch {
+      handleError(error)
     }
+  }
 
-    zoom.toTextCursor = true
-    zoom.task = Task {
-      _ = await sceneTask?.result
-      _ = await lastTask?.result
-      if Task.isCancelled {
-        return
-      }
-      do {
-        try engine?.zoomToSelectedText(insets, canvasHeight: canvasHeight)
-      } catch {
-        handleError(error)
-      }
+  func updateCanvasChrome(_ update: (inout CanvasChromeState) -> Void) {
+    var updated = canvasChrome
+    update(&updated)
+    guard updated != canvasChrome else {
+      return
     }
+    canvasChrome = updated
+  }
+
+  /// What the bars and panels below the canvas occupy when the keyboard is down. In side by side they sit in the
+  /// trailing column, so none do.
+  private func canvasChromeHeight(isSideBySide: Bool) -> CGFloat {
+    guard !isSideBySide else {
+      return 0
+    }
+    let isPanelMinimized = canvasChrome.isBottomPanelMinimized || !allowsExpandedBottomPanelWithSheet
+
+    return canvasChrome.bottomBar + canvasChrome.pageNavigation
+      + (isPanelMinimized ? canvasChrome.minimizedBottomPanel : canvasChrome.fullBottomPanel)
+  }
+
+  /// What the canvas reserves at the bottom in layout. SwiftUI adds the keyboard to the safe area itself, so
+  /// text mode reserves only the toolbar that sits above it and not the panel the keyboard hides.
+  ///
+  /// - Parameter isSideBySide: The layout the canvas lays out. `Canvas` reads it before ``isSideBySideLayout``
+  ///   follows a switch.
+  func canvasBottomInset(isSideBySide: Bool) -> CGFloat {
+    editMode == .text ? canvasChrome.keyboardToolbar : canvasChromeHeight(isSideBySide: isSideBySide)
+  }
+
+  /// What the zoom keeps clear at the bottom, given what the canvas measured.
+  ///
+  /// Text mode and a closing sheet are the cases the measurement cannot describe on its own. The device puts the
+  /// keyboard in the safe area before it announces it, so an entering frame carries both the keyboard and the
+  /// bars it replaces; a dismissal starts the zoom, so the canvas still reports the layout under the sheet.
+  /// ``CanvasZoomInset`` composes those from the heights the editor already knows.
+  func zoomBottomInset(measured: CGFloat, zoomPadding: CGFloat, isSheetClosing: Bool) -> CGFloat {
+    CanvasZoomInset.resolve(
+      measured: measured,
+      isTextMode: editMode == .text,
+      keyboard: canvasChrome.keyboard,
+      chrome: zoomPadding + canvasChromeHeight(isSideBySide: isSideBySideLayout) + canvasChrome.deviceSafeArea,
+      keyboardChrome: zoomPadding + canvasChrome.keyboard + canvasChrome.keyboardToolbar,
+      isSheetPresented: sheet.isPresented,
+      isSheetClosing: isSheetClosing,
+    )
   }
 
   /// The canvas insets, split into the zoom `insets` and the `safeAreaInsets` that the engine owns.
@@ -1882,20 +2147,29 @@ extension Interactor {
     canvasGeometry: Geometry?,
     sheetGeometry: Geometry?,
     layoutDirection: LayoutDirection = .leftToRight,
+    isSheetClosing: Bool = false,
     // swiftlint:disable:next large_tuple
   ) -> (insets: EdgeInsets?, canvasHeight: CGFloat, padding: CGFloat, safeAreaInsets: EdgeInsets) {
     let canvasHeight = canvasGeometry?.size.height ?? 0
 
-    var insets: EdgeInsets?
-    if let sheetGeometry, let canvasGeometry {
-      var sheetInsets = canvasGeometry.safeAreaInsets
+    var insets = canvasGeometry?.safeAreaInsets
+    if let measured = canvasGeometry?.safeAreaInsets.bottom {
+      insets?.bottom = zoomBottomInset(
+        measured: measured,
+        zoomPadding: zoomPadding,
+        isSheetClosing: isSheetClosing,
+      )
+    }
+
+    // In side by side the window sheets are the asset library and custom sheets. The page keeps its fit under the
+    // library, as under a column sheet, but a custom sheet that does not float moves it up, as `SheetStyle` promises.
+    let sheetReachesZoom = !isSideBySideLayout || (sheet.type is SheetTypes.Custom && !sheet.isFloating)
+    if let sheetGeometry, let canvasGeometry, sheetReachesZoom, var sheetInsets = insets {
       let height = canvasGeometry.size.height
       let sheetMinY = sheetGeometry.frame.minY - sheetGeometry.safeAreaInsets.top
       sheetInsets.bottom = max(sheetInsets.bottom, zoomPadding + height - sheetMinY)
-      sheetInsets.bottom = min(sheetInsets.bottom, height * 0.7)
+      sheetInsets.bottom = min(sheetInsets.bottom, height * CanvasZoomInset.maxSheetCanvasShare)
       insets = sheetInsets
-    } else {
-      insets = canvasGeometry?.safeAreaInsets
     }
 
     // The engine works in screen edges, so `leading` is the left edge from here on.
@@ -2211,7 +2485,9 @@ extension Interactor {
       guard case .page = content else {
         return content
       }
-      let fill = try engine.block.getFill(block)
+      guard let fill = try engine.block.getFill(block) else {
+        return nil
+      }
       switch try engine.block.getType(fill) {
       case FillType.image.rawValue: return .image
       case FillType.video.rawValue: return .video
@@ -2399,7 +2675,7 @@ extension Interactor {
       guard let engine else {
         return
       }
-      for await _ in engine.editor.onHistoryUpdatedWithKind {
+      await pageThumbnails.observeHistory(of: engine) {
         historyChanged()
         DispatchQueue.main.async { [weak self] in
           // Transition blocks update independently of their owning clips. Rebuild
@@ -2498,8 +2774,17 @@ extension Interactor {
     guard oldValue != sheet else {
       return
     }
+    // A crop sheet that opens starts a new crop. Not at its close, because a sheet that replaces an open crop sheet
+    // does not close it.
+    let isCrop = sheet.isPresented && sheet.type is SheetTypes.Crop
+    if isCrop, !(oldValue.isPresented && oldValue.type is SheetTypes.Crop) {
+      cropMinScaleRatio = nil
+      cropResetTranslation = nil
+    }
     // Everything below reacts to a sheet *closing*.
     guard !sheet.isPresented, oldValue.isPresented else { return }
+    // A page template tapped later from another library goes through `assetTapped` like any other asset.
+    pageTemplateInsertIndex = nil
     if oldValue.associatedEditMode == .crop {
       setEditMode(.transform)
     }
@@ -2638,8 +2923,15 @@ extension Interactor {
   func zoomLevelChanged(_ zoom: Float? = nil, forceUpdate: Bool = false) {
     guard !isCreating || forceUpdate else { return }
     if let engine, let zoomLevel = try? engine.scene.getZoom() {
-      let sceneZoom = (zoom ?? zoomModel.defaultZoomLevel)
-      isDefaultZoomLevel = sceneZoom == nil || sceneZoom == zoomLevel
+      // Zoom now applies per frame of the canvas resize, and assigning an equal value still publishes.
+      let newValue = if let zoom {
+        ZoomModel.isSameZoomLevel(zoom, zoomLevel)
+      } else {
+        zoomModel.defaultZoomLevel == nil || zoomModel.isAtDefaultZoomLevel(zoomLevel)
+      }
+      if isDefaultZoomLevel != newValue {
+        isDefaultZoomLevel = newValue
+      }
     }
   }
 
@@ -2656,7 +2948,7 @@ extension Interactor {
               let type = try? engine.block.getType(blockID) else { return false }
         return type != DesignBlockType.graphic.rawValue
       }()
-      if isPageCrop || isPageResize {
+      if isPageCrop || isPageResize || isPageResizedSinceZoom {
         updateZoom(for: .pageSizeChanged, with: (zoomModel.defaultInsets, zoomModel.canvasHeight, zoomModel.padding))
       }
       if isPagesMode {
@@ -2668,27 +2960,35 @@ extension Interactor {
       handleError(error)
     }
     guard !isCreating else { return }
-    if isPagesMode {
-      if let currentPage = pageOverview.currentPage,
-         let pageIndex = try? engine.getPageIndex(currentPage) {
-        page = pageIndex
-      }
-    } else {
-      // Mirrors isResizingPages: suppress page-index sync while the Resize sheet is open.
-      if isResizingPages || isPageResize {
-        isResizingPages = false
-      } else {
-        let pageIndex = try? engine.getCurrentPageIndex()
-        if let pageIndex, pageIndex != page {
-          page = pageIndex
-        }
-      }
-    }
+    syncPageAfterHistoryChange(engine, isPageResize: isPageResize)
     let canUndo = (try? engine.editor.canUndo()) ?? false
     self.canUndo = canUndo // Keep this as it is used to trigger UI updates
     let canRedo = (try? engine.editor.canRedo()) ?? false
     self.canRedo = canRedo // Keep this as it is used to trigger UI updates
     historyVersion &+= 1
+  }
+
+  private func syncPageAfterHistoryChange(_ engine: Engine, isPageResize: Bool) {
+    if isPagesMode {
+      if let currentPage = pageOverview.currentPage,
+         let pageIndex = try? engine.getPageIndex(currentPage) {
+        page = pageIndex
+      }
+      return
+    }
+    // Mirrors isResizingPages: suppress page-index sync while the Resize sheet is open.
+    if isResizingPages || isPageResize {
+      isResizingPages = false
+      return
+    }
+    // Preview shows every page, so the page nearest the viewport is not the one edit mode returns to.
+    guard !isPreviewMode else {
+      return
+    }
+    let pageIndex = try? engine.getCurrentPageIndex()
+    if let pageIndex, pageIndex != page {
+      page = pageIndex
+    }
   }
 
   func openImagePicker(_ assetSourceIDs: [MediaType: String], addToBackgroundTrack: Bool = false) {

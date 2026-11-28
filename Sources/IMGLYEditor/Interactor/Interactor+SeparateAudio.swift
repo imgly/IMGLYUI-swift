@@ -12,8 +12,7 @@ extension Interactor {
     guard let engine, let pageID = timelineProperties.currentPage, let clip = selection?.blocks.first else { return }
     Task {
       do {
-        guard try engine.block.supportsFill(clip) else { return }
-        let fill = try engine.block.getFill(clip)
+        guard try engine.block.supportsFill(clip), let fill = try engine.block.getFill(clip) else { return }
         guard try engine.block.getType(fill) == FillType.video.rawValue else { return }
         try await engine.block.forceLoadAVResource(fill)
         guard try engine.block.getAudioTrackCountFromVideo(fill) > 0 else {

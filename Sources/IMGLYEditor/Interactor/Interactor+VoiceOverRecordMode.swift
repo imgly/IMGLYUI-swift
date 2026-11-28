@@ -84,7 +84,7 @@ extension Interactor {
       return
     }
 
-    let permission = await AudioRecordPermissionsManager.checkAudioRecordingPermission()
+    let permission = await AudioRecordSource.checkPermission()
     guard permission != .denied else {
       error = .init("Microphone Access Needed",
                     message: "Please allow microphone access in Settings to record voiceovers.",
@@ -271,7 +271,7 @@ final class VoiceOverRecordCoordinator: AudioRecordDelegate {
   private let targetBlock: DesignBlockID
   private let audioProvider: AudioProvider
   private let targetHadRecordedAudioBeforeRecording: Bool
-  private var audioManager: AudioRecordManager?
+  private var audioManager: (any AudioRecordManagerProvider)?
 
   private var cancellables = Set<AnyCancellable>()
   private var recordingStartedAt: Date?
@@ -593,14 +593,18 @@ final class VoiceOverRecordCoordinator: AudioRecordDelegate {
       .store(in: &cancellables)
   }
 
-  func audioEngineDidEncounterError(_: AudioRecordManager, error: AudioRecordError) {
+  func audioEngineDidEncounterError(_: any AudioRecordManagerProvider, error: AudioRecordError) {
     pendingAudioRecordError = error
     guard isRecording else { return }
     destroyAudioManager()
     handleAudioRecordError(error)
   }
 
-  func audioEngineDidReceiveBuffer(_: AudioRecordManager, buffer: AVAudioPCMBuffer, atTime _: AVAudioTime) {
+  func audioEngineDidReceiveBuffer(
+    _: any AudioRecordManagerProvider,
+    buffer: AVAudioPCMBuffer,
+    atTime _: AVAudioTime,
+  ) {
     do {
       try audioProvider.setAudio(audioBufferData: buffer)
       hasReceivedAudioBuffer = true
@@ -613,13 +617,13 @@ final class VoiceOverRecordCoordinator: AudioRecordDelegate {
     }
   }
 
-  func engineWasInterrupted(_: AudioRecordManager) {
+  func engineWasInterrupted(_: any AudioRecordManagerProvider) {
     Task { [weak self] in
       _ = await self?.stopAndPersist()
     }
   }
 
-  func engineConfigurationHasChanged(_: AudioRecordManager) {
+  func engineConfigurationHasChanged(_: any AudioRecordManagerProvider) {
     Task { [weak self] in
       _ = await self?.stopAndPersist()
     }
@@ -794,7 +798,7 @@ final class VoiceOverRecordCoordinator: AudioRecordDelegate {
 
   private func ensureAudioManager() {
     guard audioManager == nil else { return }
-    let manager = AudioRecordManager()
+    let manager = AudioRecordSource.makeManager()
     manager.delegate = self
     audioManager = manager
   }

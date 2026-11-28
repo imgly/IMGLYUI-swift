@@ -87,6 +87,7 @@ struct KeyboardToolbar: View {
         LetterCaseMenu(blockID: id)
         ListStyleMenu(blockID: id)
         ScriptStyleMenu(blockID: id)
+        SoftHyphenButton(blockID: id)
       }
       .padding(.horizontal, 8)
     }
@@ -375,6 +376,24 @@ private struct ScriptStyleMenu: View {
       Image(systemName: restingIcon)
         .foregroundColor(active ? .accentColor : .primary)
     }
+  }
+}
+
+// MARK: - Soft hyphen
+
+private struct SoftHyphenButton: View {
+  @EnvironmentObject private var interactor: Interactor
+
+  let blockID: Interactor.BlockID?
+
+  var body: some View {
+    Button {
+      interactor.insertSoftHyphen(blockID)
+    } label: {
+      Image(systemName: "minus.square")
+    }
+    .modifier(FormattingButtonStyle())
+    .accessibilityLabel(Text(.imgly.localized("ly_img_editor_edit_text_button_insert_soft_hyphen")))
   }
 }
 

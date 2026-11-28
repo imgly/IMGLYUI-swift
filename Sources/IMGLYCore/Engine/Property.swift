@@ -12,6 +12,7 @@ import Foundation
   case fillGradientLinearStartY = "fill/gradient/linear/startPointY"
   case fillGradientLinearEndX = "fill/gradient/linear/endPointX"
   case fillGradientLinearEndY = "fill/gradient/linear/endPointY"
+  case fillGradientConicalAngle = "fill/gradient/conical/angle"
 
   case fillImageImageFileURI = "fill/image/imageFileURI"
   case fillVideoFileURI = "fill/video/fileURI"
@@ -40,6 +41,7 @@ import Foundation
   case lastFrameHeight = "lastFrame/height"
 
   case playbackPlaying = "playback/playing"
+  case playbackReversed = "playback/reversed"
 
   case textText = "text/text"
   case textFontFileURI = "text/fontFileUri"
@@ -52,6 +54,8 @@ import Foundation
   case textVerticalAlignment = "text/verticalAlignment"
   case textClipLinesOutsideOfFrame = "text/clipLinesOutsideOfFrame"
   case textParagraphSpacing = "text/paragraphSpacing"
+  case textHyphens = "text/hyphens"
+  case textLanguageTag = "text/languageTag"
 
   case shapeStarPoints = "shape/star/points"
   case shapeStarInnerDiameter = "shape/star/innerDiameter"
@@ -65,8 +69,13 @@ import Foundation
   case sceneDesignUnit = "scene/designUnit"
   case sceneDPI = "scene/dpi"
 
+  case scenePageSpacing = "scene/pageSpacing"
+
+  @available(*, deprecated, message: "Use 'scene/autoLayout' on the scene instead.")
   case stackAxis = "stack/axis"
+  @available(*, deprecated, message: "Use 'scene/pageSpacing' on the scene instead.")
   case stackSpacing = "stack/spacing"
+  @available(*, deprecated, message: "Use 'scene/pageSpacingInScreenspace' on the scene instead.")
   case stackSpacingInScreenspace = "stack/spacingInScreenspace"
 
   case cropRotation = "crop/rotation"

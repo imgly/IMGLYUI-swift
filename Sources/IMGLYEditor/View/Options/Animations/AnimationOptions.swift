@@ -39,8 +39,8 @@ struct AnimationOptions: View {
         if let identifier = value.identifier,
            let animationType = AnimationType(rawValue: "//ly.img.ubq/animation/\(identifier)") {
           didChange = try Self.applyAnimation(animationType, to: block, tab: tab, engine: engine) || didChange
-          if tab != .loop {
-            let type = try engine.block.getType(try Self.getAnimation(on: block, tab: tab, engine: engine))
+          if tab != .loop, let animation = try Self.getAnimation(on: block, tab: tab, engine: engine) {
+            let type = try engine.block.getType(animation)
             if !type.hasSuffix("/none") {
               let outgoing = tab == .out ? block : previousTransitionSibling(engine: engine, clip: block)
               if let outgoing, hasRealTransition(engine: engine, outgoing: outgoing) {
@@ -126,12 +126,26 @@ struct AnimationOptions: View {
   ) throws -> Bool {
     let animation = try engine.block.createAnimation(animationType)
     do {
+      try setPresetEasing(animation, type: animationType, tab: tab, engine: engine)
       try setAnimation(animation, on: block, tab: tab, engine: engine)
       return true
     } catch {
       try? engine.block.destroy(animation)
       throw error
     }
+  }
+
+  /// `createAnimation` starts at `Linear`, so set the easing that the `ly.img.animations` library gives the preset,
+  /// as the web and Android editors apply it. A loop animation keeps its own easing.
+  private static func setPresetEasing(
+    _ animation: DesignBlockID,
+    type: AnimationType,
+    tab: AnimationTab,
+    engine: Engine,
+  ) throws {
+    guard tab != .loop, try engine.block.findAllProperties(animation).contains("animationEasing") else { return }
+    let easing = type == .cropZoom ? "EaseInOutQuint" : tab == .in ? "EaseOutQuint" : "EaseInQuint"
+    try engine.block.setEnum(animation, property: "animationEasing", value: easing)
   }
 
   private static func clearAnimation(
@@ -164,7 +178,7 @@ struct AnimationOptions: View {
     on block: DesignBlockID,
     tab: AnimationTab,
     engine: Engine,
-  ) throws -> DesignBlockID {
+  ) throws -> DesignBlockID? {
     switch tab {
     case .in: try engine.block.getInAnimation(block)
     case .loop: try engine.block.getLoopAnimation(block)

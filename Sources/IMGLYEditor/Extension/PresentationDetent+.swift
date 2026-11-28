@@ -32,6 +32,21 @@ public extension IMGLY where Wrapped == PresentationDetent {
       nil
     }
   }
+
+  /// The height of the detent in a sheet that the editor draws itself, such as the sheet in the trailing column of
+  /// ``EditorLayout/sideBySide``. `maxHeight` is the tallest the sheet can be. A detent the editor cannot read, such
+  /// as `.fraction(_:)`, `.height(_:)` or an integrator's custom detent, gets the height of ``medium``.
+  internal func columnHeight(verticalSizeClass: UserInterfaceSizeClass?, maxHeight: CGFloat) -> CGFloat {
+    let height: CGFloat = switch wrapped {
+    case .imgly.micro: AdaptiveMicroPresentationDetent.height(verticalSizeClass: verticalSizeClass)
+    case .imgly.tiny: AdaptiveTinyPresentationDetent.height(verticalSizeClass: verticalSizeClass)
+    case .imgly.small: AdaptiveSmallPresentationDetent.height(verticalSizeClass: verticalSizeClass)
+    case .imgly.large, .large: maxHeight
+    case .medium: maxHeight / 2
+    default: AdaptiveMediumPresentationDetent.height(verticalSizeClass: verticalSizeClass)
+    }
+    return min(height, maxHeight)
+  }
 }
 
 extension CustomPresentationDetent {
@@ -43,7 +58,11 @@ extension CustomPresentationDetent {
 
 private struct AdaptiveMicroPresentationDetent: CustomPresentationDetent {
   static func height(in context: Context) -> CGFloat? {
-    context.verticalSizeClass == .compact ? 88 : 98
+    height(verticalSizeClass: context.verticalSizeClass)
+  }
+
+  static func height(verticalSizeClass: UserInterfaceSizeClass?) -> CGFloat {
+    verticalSizeClass == .compact ? 88 : 98
   }
 }
 
@@ -52,9 +71,13 @@ private struct AdaptiveMicroPresentationDetent: CustomPresentationDetent {
 // its tallest single-detent content: tiny the effect strip with its labels, small Add Captions.
 private struct AdaptiveTinyPresentationDetent: CustomPresentationDetent {
   static func height(in context: Context) -> CGFloat? {
+    height(verticalSizeClass: context.verticalSizeClass)
+  }
+
+  static func height(verticalSizeClass: UserInterfaceSizeClass?) -> CGFloat {
     // The iOS 26 design floats the title bar over the strip, which then needs 190 in every size class.
     // The legacy design fits in 160 in portrait; landscape insets the content below the bar as well.
-    if context.verticalSizeClass == .compact || !DesignSystem.usesLegacyDesign {
+    if verticalSizeClass == .compact || !DesignSystem.usesLegacyDesign {
       return 190
     }
     return 160
@@ -63,7 +86,11 @@ private struct AdaptiveTinyPresentationDetent: CustomPresentationDetent {
 
 private struct AdaptiveSmallPresentationDetent: CustomPresentationDetent {
   static func height(in context: Context) -> CGFloat? {
-    if context.verticalSizeClass == .compact {
+    height(verticalSizeClass: context.verticalSizeClass)
+  }
+
+  static func height(verticalSizeClass: UserInterfaceSizeClass?) -> CGFloat {
+    if verticalSizeClass == .compact {
       260
     } else {
       280
@@ -73,7 +100,11 @@ private struct AdaptiveSmallPresentationDetent: CustomPresentationDetent {
 
 private struct AdaptiveMediumPresentationDetent: CustomPresentationDetent {
   static func height(in context: Context) -> CGFloat? {
-    if context.verticalSizeClass == .compact {
+    height(verticalSizeClass: context.verticalSizeClass)
+  }
+
+  static func height(verticalSizeClass: UserInterfaceSizeClass?) -> CGFloat {
+    if verticalSizeClass == .compact {
       300
     } else {
       340

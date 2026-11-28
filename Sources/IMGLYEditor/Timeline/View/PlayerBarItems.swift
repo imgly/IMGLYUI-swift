@@ -88,9 +88,11 @@ struct TimelineToggleExpandedItem: View {
   var label: (() -> AnyView)?
 
   @Environment(\.imglyTimelineIsExpanded) private var isExpanded
+  @Environment(\.imglyIsSideBySideLayout) private var isSideBySide
 
   var body: some View {
-    if let isExpanded {
+    // The timeline is always expanded in the trailing column, so the toggle shows in no slot there.
+    if let isExpanded, !isSideBySide {
       let isCollapsed = !isExpanded.wrappedValue
       Button {
         if let action {

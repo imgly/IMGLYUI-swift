@@ -104,6 +104,8 @@ private struct DynamicTransformItem: View {
       // Below the content shape, otherwise the shape makes a disabled tile take taps again.
       .allowsHitTesting(canRevertToOriginalRatio)
       .onTapGesture(perform: onTap)
+      // `allowsHitTesting` stops only touches, so without this VoiceOver reads the tile as enabled.
+      .disabled(!canRevertToOriginalRatio)
     default:
       EmptyView()
     }

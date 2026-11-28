@@ -49,6 +49,7 @@ struct GenericPropertyButton<T: Equatable, Label: View>: View {
     }
     .foregroundColor(foregroundColor)
     .disabled(hasNoSelection)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 }
 

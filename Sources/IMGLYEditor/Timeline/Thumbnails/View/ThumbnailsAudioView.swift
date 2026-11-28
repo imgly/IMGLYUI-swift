@@ -13,13 +13,16 @@ struct ThumbnailsAudioView: View {
 
   @ObservedObject var provider: ThumbnailsAudioProvider
 
+  /// Whether the clip plays in reverse. The samples arrive in media order, so they are drawn from the last.
+  let isReversed: Bool
   let isZooming: Bool
   let color: Color
 
   var body: some View {
+    let audioWaves: [Float] = isReversed ? provider.audioWaves.reversed() : provider.audioWaves
     HStack(spacing: Metrics.barGap) {
-      ForEach(provider.audioWaves.indices, id: \.self) { index in
-        WaveformBar(height: heightFor(provider.audioWaves[index]))
+      ForEach(audioWaves.indices, id: \.self) { index in
+        WaveformBar(height: heightFor(audioWaves[index]))
       }
     }
     .blur(radius: isZooming ? 10 : 0)

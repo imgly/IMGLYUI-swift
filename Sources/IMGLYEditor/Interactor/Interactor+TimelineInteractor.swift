@@ -386,6 +386,8 @@ extension Interactor: TimelineInteractor {
   /// before repositioning.
   private func applyTailTrimDuration(engine: Engine, clip: Clip, duration: CMTime) throws {
     try engine.block.setDuration(clip.id, duration: duration.seconds)
+    // A looping clip keeps its trim, as in `setTrimOffset`.
+    guard !clip.isLooping else { return }
     if clip.clipType == .audio {
       try engine.block.setTrimLength(clip.id, length: duration.seconds)
     } else if clip.clipType == .video, let fillID = clip.fillID {
@@ -842,7 +844,8 @@ extension Interactor: TimelineInteractor {
   /// Sets the trim offset.
   private func setTrimOffset(clip: Clip, trimOffset: CMTime) {
     guard let engine else { return }
-    guard clip.allowsTrimming else { return }
+    // A looping clip keeps its trim and repeats it for the whole duration, as on the web.
+    guard clip.allowsTrimming, !clip.isLooping else { return }
     do {
       try engine.block.setTrimOffset(clip.trimmableID, offset: trimOffset.seconds)
     } catch {
@@ -855,6 +858,8 @@ extension Interactor: TimelineInteractor {
     guard let engine else { return }
     do {
       try engine.block.setDuration(clip.id, duration: duration.seconds)
+      // A looping clip keeps its trim, as in `setTrimOffset`.
+      guard !clip.isLooping else { return }
 
       if clip.clipType == .audio {
         try engine.block.setTrimLength(clip.id, length: duration.seconds)
@@ -1050,6 +1055,7 @@ extension Interactor: TimelineInteractor {
       }
 
       clip.allowsSelecting = try engine.block.isAllowedByScope(id, scope: .init(.editorSelect))
+      clip.allowsMoving = try engine.block.isAllowedByScope(id, scope: .init(.layerMove))
 
       clip.shapeID = try engine.block.supportsShape(id) ? try engine.block.getShape(id) : nil
       clip.effectIDs = try engine.block.supportsEffects(id) ? try engine.block.getEffects(id) : []
@@ -1225,6 +1231,9 @@ extension Interactor: TimelineInteractor {
        type == FillType.video.rawValue {
       let isLooping = try engine.block.isLooping(fill)
       clip.isLooping = isLooping
+    } else if clip.clipType == .audio || clip.clipType == .voiceOver {
+      // An audio block has no fill and loops itself.
+      clip.isLooping = try engine.block.isLooping(clip.id)
     }
 
     if (try? engine.block.supportsAnimation(clip.id)) == true {
@@ -1262,6 +1271,7 @@ extension Interactor: TimelineInteractor {
       // Important: Don't throw here; we want to create the clip even if we don't know if it has a trim.
       let trimOffsetSeconds = (try? engine.block.getTrimOffset(clip.trimmableID)) ?? 0
       clip.trimOffset = CMTime(seconds: trimOffsetSeconds)
+      clip.trimLength = (try? engine.block.getTrimLength(clip.trimmableID)).map { CMTime(seconds: $0) }
     }
   }
 
@@ -1295,6 +1305,8 @@ extension Interactor: TimelineInteractor {
         do {
           try await engine.block.forceLoadAVResource(clip.trimmableID)
           clip.isLoading = updatePendingState(of: clip)
+          // The clip was built from fallback values while its media loaded, such as its duration as its footage.
+          refresh(clip: clip)
         } catch {
           // Handle error appropriately
         }
@@ -1348,11 +1360,14 @@ extension Interactor: TimelineInteractor {
     guard clip.clipType == .audio || clip.clipType == .video || clip.clipType == .voiceOver else {
       clip.isMuted = false
       clip.audioVolume = 1.0
+      clip.isReversed = false
       return
     }
 
     clip.isMuted = try engine.block.isMuted(clip.trimmableID)
     clip.audioVolume = Double(try engine.block.getVolume(clip.trimmableID))
+    clip.isReversed = try engine.block.supportsReversePlayback(clip.trimmableID)
+      && engine.block.getBool(clip.trimmableID, property: Property.key(.playbackReversed).rawValue)
   }
 
   // swiftlint:enable cyclomatic_complexity
@@ -1669,11 +1684,13 @@ extension Interactor: TimelineInteractor {
       try engine.block.setVisible(scrubbingPreviewLayer, visible: true)
 
       // The preview layer plays a copy of the fill from its start to its end. A trim of the clip's own fill would
-      // change the length of the clip and move the clips after it.
+      // change the length of the clip and move the clips after it. A looping clip keeps its trim, so its copy does too.
       let fillID = try engine.block.duplicate(clip.trimmableID)
       try engine.block.setFill(scrubbingPreviewLayer, fill: fillID)
-      try engine.block.setTrimOffset(fillID, offset: 0)
-      try engine.block.setTrimLength(fillID, length: footageDuration.seconds)
+      if !clip.isLooping {
+        try engine.block.setTrimOffset(fillID, offset: 0)
+        try engine.block.setTrimLength(fillID, length: footageDuration.seconds)
+      }
       try engine.block.setSoloPlaybackEnabled(fillID, enabled: true)
     } catch {
       handleError(error)
@@ -1686,11 +1703,12 @@ extension Interactor: TimelineInteractor {
     guard let scrubbingPreviewLayer = timelineProperties.scrubbingPreviewLayer else { return }
 
     guard let footageDuration = clip.effectiveFootageDuration else { return }
-    let clampedTime = time.clamped(to: CMTime(seconds: 0) ... footageDuration)
+    // A looping preview repeats its trim, so a time past the footage still shows a frame.
+    let clampedTime = clip.isLooping ? max(time, .zero) : time.clamped(to: CMTime(seconds: 0) ... footageDuration)
     guard clip.clipType == .video else { return }
 
     do {
-      let fillID = try engine.block.getFill(scrubbingPreviewLayer)
+      guard let fillID = try engine.block.getFill(scrubbingPreviewLayer) else { return }
       try engine.block.setPlaybackTime(fillID, time: clampedTime.seconds)
     } catch {
       handleError(error)
@@ -1707,8 +1725,9 @@ extension Interactor: TimelineInteractor {
     guard clip.clipType == .video else { return }
 
     do {
-      let fillID = try engine.block.getFill(scrubbingPreviewLayer)
-      try engine.block.setSoloPlaybackEnabled(fillID, enabled: false)
+      if let fillID = try engine.block.getFill(scrubbingPreviewLayer) {
+        try engine.block.setSoloPlaybackEnabled(fillID, enabled: false)
+      }
 
       // Destroying the block triggers a late .destroyed event that would cause
       // a refresh, so we don’t set the interactor’s corresponding property to nil yet.
@@ -1918,6 +1937,7 @@ extension Interactor: TimelineInteractor {
     guard let engine else { throw Error(errorDescription: "Missing engine") }
     guard engine.block.isValid(clip.trimmableID) else { throw Error(errorDescription: "Block doesn’t exist") }
     try await engine.block.forceLoadAVResource(clip.trimmableID)
+    refresh(clip: clip)
   }
 
   // MARK: Playback Control

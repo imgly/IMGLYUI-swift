@@ -31,13 +31,17 @@ enum CameraOnDismissCallback {
 }
 
 /// Provides camera state and functionality to the `Camera`.
-/// - Manages the `CaptureService`.
+/// - Manages the `CaptureSource`.
 /// - Manages the `CameraCanvasInteractor` that provides the `CameraCanvasView` and interfaces with the `IMGLYEngine`.
 @MainActor
 final class CameraModel: ObservableObject {
   let configuration: CameraConfiguration
   let recordingsManager: RecordingsManager
-  let isMultiCamSupported = AVCaptureMultiCamSession.isMultiCamSupported
+  /// The capture source type that each new `CameraModel` makes. Tests set a stand-in, because the simulator has no
+  /// camera. It is a static, because the public `Camera.init` makes the model, and the editor makes the `Camera`.
+  static var captureSourceType: any CaptureSource.Type = CaptureService.self
+
+  let isMultiCamSupported: Bool
 
   private var onDismiss: CameraOnDismissCallback
 
@@ -51,9 +55,10 @@ final class CameraModel: ObservableObject {
   private var captureSessionRuntimeErrorNotificationPublisher: AnyCancellable?
   private var captureSessionWasInterruptedNotificationPublisher: AnyCancellable?
   private var captureSessionInterruptionEndedNotificationPublisher: AnyCancellable?
-  private var hasCamera = false
+  private let hasCamera: Bool
 
-  private let captureService: CaptureService
+  private let captureSourceType: any CaptureSource.Type
+  private let captureService: any CaptureSource
   private let settings: EngineSettings
 
   // MARK: - State
@@ -167,13 +172,15 @@ final class CameraModel: ObservableObject {
     self.settings = settings
     cameraMode = mode
     configuration = config
-    captureService = CaptureService(captureType: config.captureType)
+    captureSourceType = Self.captureSourceType
+    captureService = captureSourceType.init(captureType: config.captureType)
+    hasCamera = captureSourceType.hasCamera
+    isMultiCamSupported = captureSourceType.isMultiCamSupported
     recordingsManager = RecordingsManager(
       maxTotalDuration: configuration.maxTotalDuration,
       allowExceedingMaxDuration: configuration.allowExceedingMaxDuration,
     )
     configureNotificationHandlers()
-    updateCameraCapabilities()
     configureObservations()
 
     captureService.delegate = self
@@ -246,42 +253,23 @@ final class CameraModel: ObservableObject {
     }
   }
 
-  // MARK: - Camera Capabilities
-
-  private func updateCameraCapabilities() {
-    let cameraDiscovery = AVCaptureDevice.DiscoverySession(
-      deviceTypes:
-      [.builtInDualCamera,
-       .builtInDualWideCamera,
-       .builtInTelephotoCamera,
-       .builtInTripleCamera,
-       .builtInUltraWideCamera,
-       .builtInWideAngleCamera],
-      mediaType: .video,
-      position: .unspecified,
-    )
-
-    let allVideoDevices = cameraDiscovery.devices
-    hasCamera = allVideoDevices.count > 0
-  }
-
   // MARK: - Camera / Microphone Permissions
 
   func updatePermissions() async {
     let requiresAudio = configuration.captureType != .photo
 
-    let videoStatus = AVCaptureDevice.authorizationStatus(for: .video)
+    let videoStatus = captureSourceType.authorizationStatus(for: .video)
     var isVideoAuthorized = videoStatus == .authorized
 
-    let audioStatus = AVCaptureDevice.authorizationStatus(for: .audio)
+    let audioStatus = captureSourceType.authorizationStatus(for: .audio)
     var isAudioAuthorized = !requiresAudio || audioStatus == .authorized
 
     if videoStatus == .notDetermined {
-      isVideoAuthorized = await AVCaptureDevice.imgly.requestAccess(for: .video)
+      isVideoAuthorized = await captureSourceType.requestAccess(for: .video)
     }
 
     if requiresAudio, audioStatus == .notDetermined {
-      isAudioAuthorized = await AVCaptureDevice.imgly.requestAccess(for: .audio)
+      isAudioAuthorized = await captureSourceType.requestAccess(for: .audio)
     }
 
     hasVideoPermissions = isVideoAuthorized
@@ -408,6 +396,11 @@ final class CameraModel: ObservableObject {
   // MARK: - Streaming
 
   func retry() {
+    // A failed shot leaves the stream running, so the camera can take the next shot at once.
+    guard cameraStreamTask == nil else {
+      state = .ready
+      return
+    }
     state = .preparing
     startStreaming()
   }
@@ -443,6 +436,9 @@ final class CameraModel: ObservableObject {
           handleEngineError(error)
           return
         }
+      } else if state == .preparing {
+        // Only the first set-up of the interactor sets `.ready`, so a retry that reuses it sets it here.
+        state = .ready
       }
 
       guard let interactor else { return }
@@ -793,7 +789,7 @@ extension CameraModel {
 }
 
 extension CameraModel: CaptureServiceDelegate {
-  nonisolated func captureServiceDidStopRecording(_: CaptureService) {
+  nonisolated func captureServiceDidStopRecording(_: any CaptureSource) {
     Task { @MainActor in
       stopRecording()
     }

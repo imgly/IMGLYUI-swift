@@ -111,7 +111,38 @@ private func supportedTransitionDuration(engine: Engine, outgoing: DesignBlockID
         engine.block.isValid(transition),
         let type = try? engine.block.getType(transition), type != "//ly.img.ubq/transition/none",
         let transitionDuration = try? engine.block.getDuration(transition) else { return .zero }
-  return transitionTime(max(0, min(transitionDuration, outgoingDuration / 2, incomingDuration / 2)))
+  let ratio = Double((try? engine.block.getFloat(transition, property: "transition/maxDurationRatio")) ?? 0.5)
+  // A ratio up to half never meets the other transition of a clip.
+  func other(_ clip: DesignBlockID?) -> Double {
+    guard ratio > 0.5, let clip else { return 0 }
+    return requestedTransitionDuration(engine: engine, clip: clip)
+  }
+  let siblings = transitionTrackChildren(engine: engine, clip: outgoing)
+  let previous = siblings.firstIndex(of: outgoing).flatMap { $0 > 0 ? siblings[$0 - 1] : nil }
+  return transitionTime(max(0, min(
+    transitionDuration,
+    transitionDurationCap(clipDuration: outgoingDuration, ratio: ratio, otherTransitionDuration: other(previous)),
+    transitionDurationCap(clipDuration: incomingDuration, ratio: ratio, otherTransitionDuration: other(incoming)),
+  )))
+}
+
+/// The longest part of a clip that one of its transitions may take, as the engine computes it: `ratio` of the clip,
+/// and above half, never more than the clip leaves beside its other transition.
+func transitionDurationCap(clipDuration: Double, ratio: Double, otherTransitionDuration: Double) -> Double {
+  let clamped = min(max(ratio, 0), 1)
+  return min(clipDuration * clamped, max(clipDuration * min(clamped, 0.5), clipDuration - otherTransitionDuration))
+}
+
+/// The requested duration of the transition that `clip` owns, or 0 without one.
+@MainActor
+private func requestedTransitionDuration(engine: Engine, clip: DesignBlockID) -> Double {
+  guard engine.block.isValid(clip),
+        (try? engine.block.supportsTransition(clip)) == true,
+        let transition = try? engine.block.getTransition(clip),
+        engine.block.isValid(transition),
+        let type = try? engine.block.getType(transition), type != "//ly.img.ubq/transition/none",
+        let duration = try? engine.block.getDuration(transition) else { return 0 }
+  return duration
 }
 
 @MainActor
@@ -242,13 +273,11 @@ func dropOffsets(
 
 @MainActor
 func clearConflictingAnimations(engine: Engine, outgoing: DesignBlockID) throws {
-  let outAnimation = try engine.block.getOutAnimation(outgoing)
-  if engine.block.isValid(outAnimation) {
+  if let outAnimation = try engine.block.getOutAnimation(outgoing), engine.block.isValid(outAnimation) {
     try engine.block.destroy(outAnimation)
   }
   if let incoming = transitionIncomingClip(engine: engine, outgoing: outgoing) {
-    let inAnimation = try engine.block.getInAnimation(incoming)
-    if engine.block.isValid(inAnimation) {
+    if let inAnimation = try engine.block.getInAnimation(incoming), engine.block.isValid(inAnimation) {
       try engine.block.destroy(inAnimation)
     }
   }

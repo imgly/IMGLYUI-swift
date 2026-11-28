@@ -86,24 +86,37 @@ extension EnvironmentValues {
     }
   }
 
-  @ViewBuilder private func grid(@ViewBuilder content: @escaping () -> some View) -> some View {
+  @ViewBuilder private func grid(
+    @ViewBuilder leading: @escaping () -> some View,
+    @ViewBuilder content: @escaping () -> some View,
+  ) -> some View {
     switch axis {
     case .horizontal:
       ScrollViewReader { proxy in
         AssetLibraryScrollView(axis: .horizontal, showsIndicators: false) {
-          LazyHGrid(rows: items.gridItems, spacing: spacing) {
-            content()
+          // `leading` sits beside the lazy row, not in it. The row estimates unplaced items from the placed ones, so a
+          // leading item of another width, such as the None tile, keeps the layout from settling at some viewport
+          // widths.
+          HStack(spacing: spacing) {
+            leading()
+            LazyHGrid(rows: items.gridItems, spacing: spacing) {
+              content()
+            }
           }
           .padding(edges, padding)
           .task {
             onAppear(proxy)
           }
         }
+        // The library's sheet keeps its vertical toolbar, whose search and close buttons would cover the row's end.
+        .modifier(EndsAtVerticalToolbar())
+        .modifier(WithoutTopScrollEdgeEffect())
       }
     case .vertical:
       ScrollViewReader { proxy in
         AssetLibraryScrollView(axis: .vertical, showsIndicators: true) {
           LazyVGrid(columns: items.gridItems, spacing: spacing) {
+            leading()
             content()
           }
           .padding(edges, padding)
@@ -117,6 +130,8 @@ extension EnvironmentValues {
 
   private var placeholderView: some View {
     grid {
+      EmptyView()
+    } content: {
       ForEach(0 ..< placeholderCount(data.model.state, maxItemCount), id: \.self) { _ in
         item(.placeholder)
       }
@@ -170,18 +185,15 @@ extension EnvironmentValues {
   private var contentView: some View {
     grid {
       first()
+    } content: {
       let items = Array(data.model.assets
         .filter { !excludedSources.contains($0.sourceID) }
         .prefix(maxItemCount)
         .enumerated())
       if items.count != 1 || shouldShowSingleItem {
         ForEach(items, id: \.element.id) { index, asset in
-          let padding: CGFloat = {
-            if index > 0 {
-              return asset.sourceID != data.model.assets[index - 1].sourceID ? sourcePadding : 0
-            }
-            return 0
-          }()
+          // `items`, not `data.model.assets`: the grid can place this item after a reload has emptied the model.
+          let padding: CGFloat = index > 0 && asset.sourceID != items[index - 1].element.sourceID ? sourcePadding : 0
 
           item(.asset(asset))
             .modifier(AttributionSheet(asset: asset) {
@@ -217,6 +229,18 @@ extension EnvironmentValues {
       contentView
     } else {
       messageView
+    }
+  }
+}
+
+/// iOS 27.1 on the iPhone Duo draws the top scroll edge effect of a scroll view below a sheet's title as an opaque
+/// band, which covers the top of the row's tiles. A row scrolls sideways, so nothing scrolls under the title.
+private struct WithoutTopScrollEdgeEffect: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 27.1, *) {
+      content.scrollEdgeEffectHidden(true, for: .top)
+    } else {
+      content
     }
   }
 }

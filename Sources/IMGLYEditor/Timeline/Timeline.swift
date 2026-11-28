@@ -70,6 +70,7 @@ private struct TimelineRootView: View {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.imglyEditorEnvironment) private var editorEnvironment
   @Environment(\.verticalSizeClass) private var verticalSizeClass
+  @Environment(\.imglyIsSideBySideLayout) private var isSideBySide
 
   /// Set when the configured header resolves to no visible items.
   @State private var isHeaderHidden = false
@@ -168,16 +169,22 @@ private struct TimelineRootView: View {
     context.engine.editor.getEditMode() != .text
   }
 
+  /// The trailing column has room for the full timeline beside a sheet.
   private var shouldShowFullTimeline: Bool {
-    isExpanded && interactor.allowsExpandedBottomPanelWithSheet
+    isSideBySide || (isExpanded && interactor.allowsExpandedBottomPanelWithSheet)
   }
 
   var body: some View {
     if shouldShowTimeline {
       let itemContext = itemContext
-      let currentHeight = !shouldShowFullTimeline
-        ? playerBarHeight
-        : timelineHeight(in: itemContext)
+      // The timeline fills the trailing column, so `Configuration.height` does not apply there.
+      let currentHeight = if isSideBySide {
+        CGFloat.infinity
+      } else if !shouldShowFullTimeline {
+        playerBarHeight
+      } else {
+        timelineHeight(in: itemContext)
+      }
 
       VStack(spacing: 0) {
         VStack(spacing: 0) {
@@ -221,7 +228,7 @@ private struct TimelineRootView: View {
       .overlay(alignment: .bottom) {
         // Line between player bar and bottom bar when timeline is collapsed
         Group {
-          if !isExpanded, interactor.selection == nil {
+          if !isExpanded, !isSideBySide, interactor.selection == nil {
             Divider()
               .transition(.opacity)
           }

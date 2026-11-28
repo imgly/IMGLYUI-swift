@@ -20,6 +20,9 @@ struct SheetState: BatchMutable, Equatable {
   var mode: SheetMode?
   var content: SheetContent?
   var style: SheetStyle
+  /// The detent that the captions sheet returns to when a caption edit ends. It is kept here and not in the view,
+  /// because a sheet that moves between the window and the trailing column is a new view.
+  var detentBeforeEditing: PresentationDetent?
 
   private let equatableType: EquatableSheetType?
   var type: SheetType? {

@@ -7,6 +7,7 @@ public enum NavigationBar {
     let isCreating: Bool
     let isExporting: Bool
     let viewMode: EditorViewMode
+    let layout: EditorLayout
   }
 }
 

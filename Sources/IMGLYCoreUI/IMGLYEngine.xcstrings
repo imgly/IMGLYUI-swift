@@ -800,6 +800,40 @@
         }
       }
     },
+    "ly_img_engine_error_editor_vector_no_segment_selected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählen Sie zuerst ein Segment des Pfads aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a segment of the path first."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_editor_vector_segment_not_deletable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Segment kann nicht gelöscht werden. Eine Form behält mindestens ein Segment, und ein Textpfad behält alle seine Segmente."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This segment can't be deleted. A shape keeps at least one segment, and a text path keeps all its segments."
+          }
+        }
+      }
+    },
     "ly_img_engine_error_encode_cancelled_by_block_error" : {
       "extractionState" : "manual",
       "localizations" : {

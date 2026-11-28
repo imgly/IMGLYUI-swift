@@ -64,8 +64,8 @@ public extension InspectorBar.Context {
       self.block = block
       self.engine = engine
       type = try .init(rawValue: engine.block.getType(block))
-      fillType = try engine.block
-        .supportsFill(block) ? .init(rawValue: engine.block.getType(engine.block.getFill(block))) : nil
+      fillType = try engine.block.supportsFill(block)
+        ? engine.block.getFill(block).flatMap { try FillType(rawValue: engine.block.getType($0)) } : nil
       kind = try engine.block.getKind(block)
     }
   }

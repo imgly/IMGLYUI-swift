@@ -18,6 +18,7 @@ struct Canvas: View {
   static let safeCoordinateSpace = CoordinateSpace.named(safeCoordinateSpaceName)
 
   @Environment(\.verticalSizeClass) private var verticalSizeClass
+  @Environment(\.layoutDirection) private var layoutDirection
 
   @Feature(.photosPickerMultiSelect) private var isPhotosPickerMultiSelectEnabled: Bool
 
@@ -43,37 +44,68 @@ struct Canvas: View {
   @State private var barContentGeometry: Geometry?
   @State private var topSafeAreaInset: CGFloat = 0
   @State private var bottomSafeAreaInset: CGFloat = 0
-  @State private var keyboardToolbarHeight: CGFloat = 0
-  @State private var fullBottomPanelHeight: CGFloat = 0
+  @State private var trailingSafeAreaInset: CGFloat = 0
   @State private var isBottomPanelAnimating = false
-  @State private var isBottomPanelMinimized = false
-  @State private var bottomPanelHeight: CGFloat = 0
   @State private var animatedSafeAreaInsetHeight: CGFloat = 0
   @State private var wasInTextMode = false
   @State private var hasCompletedInitialSetup = false
   @State private var wasSheetPresented = false
   @State private var clipboardMenuLocation: CGPoint?
+  @State private var layoutGeometry: LayoutGeometry?
+  @State private var editorGeometry: EditorGeometry?
+  /// The resolved layout. A state, so the size callbacks read the current value: they capture the environment of an
+  /// earlier render.
+  @State private var isSideBySide = false
+  /// Counts hinge reports. The system reports the hinge after the editor appears (about 1.5 s on the iPhone Duo
+  /// simulator), and a reserved region change does not redraw a view, so the hinge reader is rebuilt on each report.
+  @State private var hingeChangeCount = 0
+  /// Set when the editor opens in the column, which records no stacked panel height.
+  @State private var needsStackedPanelHeight = false
+
+  private var layout: EditorLayout {
+    editorEnvironment.layout ?? .stacked
+  }
+
+  private var resolvedIsSideBySide: Bool {
+    layout.isSideBySide(
+      in: editorGeometry?.size,
+      hasBottomPanel: editorEnvironment.bottomPanel != nil,
+      division: editorGeometry?.division,
+    )
+  }
+
+  /// The vertical hinge in the coordinates of the overlays, which keep the safe area.
+  private var localDivision: CGRect? {
+    guard let layoutGeometry, let editorGeometry, let division = editorGeometry.division,
+          division.height >= division.width else { return nil }
+    return division.offsetBy(dx: editorGeometry.minX - layoutGeometry.minX, dy: 0)
+  }
+
+  /// The width of the trailing column and the canvas inset on the trailing side, so the page centers on the leading
+  /// side of the hinge.
+  private var column: (width: CGFloat, canvasTrailingInset: CGFloat) {
+    guard isSideBySide, let layoutGeometry else { return (0, 0) }
+    return EditorLayout.column(width: layoutGeometry.width, division: localDivision, layoutDirection: layoutDirection)
+  }
+
+  /// The canvas ignores the safe area, so the canvas menu keeps out of the column and of the safe area beside it.
+  private var canvasMenuTrailingInset: CGFloat {
+    isSideBySide ? column.canvasTrailingInset + trailingSafeAreaInset : 0
+  }
 
   private var safeAreaInsetHeight: CGFloat {
-    // In text mode, the keyboard covers the bottom panel.
-    // Use keyboard toolbar height for canvas safe area so the canvas
-    // doesn't reserve space for the hidden-behind-keyboard bottom panel.
-    if interactor.editMode == .text {
-      return keyboardToolbarHeight
-    }
+    safeAreaInsetHeight(isSideBySide: isSideBySide)
+  }
 
-    var height = bottomBarHeight + pageNavigationHeight
-
-    let shouldUseMinimizedHeight = isBottomPanelMinimized || !interactor.allowsExpandedBottomPanelWithSheet
-
-    height += shouldUseMinimizedHeight ? bottomPanelHeight : fullBottomPanelHeight
-    return height
+  private func safeAreaInsetHeight(isSideBySide: Bool) -> CGFloat {
+    interactor.canvasBottomInset(isSideBySide: isSideBySide)
   }
 
   private var bottomPanelBottomInset: CGFloat {
-    // In compact height the voiceover record bar would overlay the pinned background lane, so
-    // lift the panel above the sheet instead of only above the dock.
-    if verticalSizeClass == .compact, interactor.sheet.isPresented, interactor.sheet.content == .voiceover {
+    // In compact height and in the trailing column the voiceover record bar would overlay the pinned background lane,
+    // so lift the panel above the sheet instead of only above the dock.
+    if verticalSizeClass == .compact || isSideBySide, interactor.sheet.isPresented,
+       interactor.sheet.content == .voiceover {
       return max(bottomBarHeight, interactor.presentedSheetHeight)
     }
     return bottomBarHeight
@@ -134,6 +166,7 @@ struct Canvas: View {
         isCreating: interactor.isCreating,
         isExporting: interactor.isExporting,
         viewMode: interactor.viewMode,
+        layout: interactor.shownLayout,
       ),
     )
   }
@@ -147,8 +180,7 @@ struct Canvas: View {
         .overlay {
           ClipboardResponder(
             interactor: interactor,
-            isActive: interactor.editMode != .text && !interactor.sheet.isPresented && !interactor.isPreviewMode &&
-              !interactor.error.isPresented,
+            isActive: interactor.canvasTakesClipboardCommands,
             menuLocation: $clipboardMenuLocation,
           )
           // `ResponderView.hitTest` returns nil, but the view that hosts it does not, and below iOS 18 that host
@@ -183,6 +215,7 @@ struct Canvas: View {
         .imgly.canvasAction(anchor: .top,
                             topSafeAreaInset: topSafeAreaInset,
                             bottomSafeAreaInset: animatedSafeAreaInsetHeight,
+                            trailingInset: canvasMenuTrailingInset,
                             isVisible: !isBottomPanelAnimating) {
           if let canvasMenuItems, let canvasMenuContext {
             CanvasMenuView(items: canvasMenuItems, context: canvasMenuContext)
@@ -234,11 +267,36 @@ struct Canvas: View {
       .safeAreaInset(edge: .leading, spacing: 0) { Color.clear.frame(width: zoomPadding) }
       .safeAreaInset(edge: .trailing, spacing: 0) { Color.clear.frame(width: zoomPadding) }
     }
+    .safeAreaInset(edge: .trailing, spacing: 0) { Color.clear.frame(width: column.canvasTrailingInset) }
     .onAppear {
       // onChange does not fire on first appearance, so seed the size class here — otherwise a
       // launch directly into landscape leaves it nil until the first rotation.
       interactor.verticalSizeClass = verticalSizeClass
-      animatedSafeAreaInsetHeight = safeAreaInsetHeight
+      interactor.updateCanvasChrome {
+        $0.bottomBar = bottomBarHeight
+        $0.pageNavigation = pageNavigationHeight
+      }
+      let resolvedIsSideBySide = resolvedIsSideBySide
+      isSideBySide = resolvedIsSideBySide
+      if resolvedIsSideBySide {
+        interactor.isSideBySideLayout = true
+      }
+      needsStackedPanelHeight = resolvedIsSideBySide
+      animatedSafeAreaInsetHeight = safeAreaInsetHeight(isSideBySide: resolvedIsSideBySide)
+    }
+    .onChange(of: bottomBarHeight) { newValue in
+      interactor.updateCanvasChrome { $0.bottomBar = newValue }
+    }
+    .onChange(of: pageNavigationHeight) { newValue in
+      interactor.updateCanvasChrome { $0.pageNavigation = newValue }
+    }
+    .onChange(of: editorEnvironment.bottomPanel == nil) { hasNoBottomPanel in
+      // The panel writes its heights only while it is in the view tree, so a configuration without one clears them.
+      guard hasNoBottomPanel else { return }
+      interactor.updateCanvasChrome {
+        $0.minimizedBottomPanel = 0
+        $0.fullBottomPanel = 0
+      }
     }
     .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: zoomPadding) }
     .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: zoomPadding) }
@@ -267,31 +325,51 @@ struct Canvas: View {
       if !interactor.isCreating, let bottomPanel = editorEnvironment.bottomPanel, let bottomPanelContext,
          let panel = try? bottomPanel(bottomPanelContext) {
         VStack(spacing: 0) {
-          Spacer()
+          // The panel fills the trailing column, so a spacer would take half of it.
+          if !isSideBySide {
+            Spacer()
+          }
           AnyView(panel)
+            .modifier(EndsAtVerticalToolbar())
             .background {
               GeometryReader { geometry in
                 let currentHeight = geometry.size.height
+                // Record stacked heights only, otherwise `stacked` reserves the column height after a switch.
                 Color.clear
                   .task {
-                    if bottomPanelHeight == 0 {
-                      fullBottomPanelHeight = currentHeight
-                      bottomPanelHeight = currentHeight
+                    guard !isSideBySide else { return }
+                    interactor.updateCanvasChrome {
+                      if $0.minimizedBottomPanel == 0 {
+                        $0.fullBottomPanel = currentHeight
+                        $0.minimizedBottomPanel = currentHeight
+                      }
                     }
                   }
                   .onChange(of: geometry.size.height) { newHeight in
-                    // Save full height when no sheet is presented
-                    if !interactor.sheet.isPresented, !isBottomPanelMinimized {
-                      fullBottomPanelHeight = newHeight
+                    guard !isSideBySide else { return }
+                    interactor.updateCanvasChrome {
+                      // Save full height when no sheet is presented. After a launch in the column the first stacked
+                      // height can come under a floating sheet, whose close changes no height, so it counts too.
+                      if !interactor.sheet.isPresented || $0.fullBottomPanel == 0, !$0.isBottomPanelMinimized {
+                        $0.fullBottomPanel = newHeight
+                      }
+                      $0.minimizedBottomPanel = newHeight
                     }
-                    bottomPanelHeight = newHeight
                   }
               }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: bottomPanelBottomInset) }
+        .frame(width: isSideBySide ? column.width : nil)
+        .frame(maxWidth: .infinity, alignment: isSideBySide ? .trailing : .center)
         .onPreferenceChange(BottomPanelIsMinimizedKey.self) { newValue in
-          isBottomPanelMinimized = newValue
+          // No panel is in the hierarchy to report, so keep the state it had. The panel is also absent for the
+          // frames between text mode ending and the timeline coming back, and a default there would leave the
+          // canvas holding the full panel height under a minimized timeline.
+          guard let newValue else {
+            return
+          }
+          interactor.updateCanvasChrome { $0.isBottomPanelMinimized = newValue }
         }
         .ignoresSafeArea(.keyboard)
       }
@@ -308,9 +386,11 @@ struct Canvas: View {
               }
             inspectorBar
           }
+          .frame(width: isSideBySide ? column.width : nil)
           .transition(.move(edge: .bottom))
         }
       }
+      .frame(maxWidth: .infinity, alignment: isSideBySide ? .trailing : .center)
       .animation(.default, value: interactor.isPreviewMode)
       .ignoresSafeArea(.keyboard)
     }
@@ -323,14 +403,18 @@ struct Canvas: View {
         }
         .frame(height: pageNavigationHeight + 12)
         .animation(.linear(duration: 0.15), value: isPageNavigationHidden)
-        .padding(.bottom, bottomBarHeight)
+        .padding(.bottom, isSideBySide ? 0 : bottomBarHeight)
+        .padding(.trailing, column.canvasTrailingInset)
       }
     }
     .overlay(alignment: .bottom) {
       KeyboardToolbar()
         .onPreferenceChange(KeyboardToolbarSafeAreaInsetsKey.self) { newValue in
-          if newValue?.top != 0 {
-            keyboardToolbarHeight = newValue?.top ?? 0
+          // The toolbar only exists in text mode, so leaving it reports nil. Keeping the last height means
+          // the next entry reserves the toolbar right away, rather than reserving nothing for a frame and
+          // zooming the canvas twice.
+          if let top = newValue?.top, top != 0 {
+            interactor.updateCanvasChrome { $0.keyboardToolbar = top }
           }
         }
     }
@@ -344,15 +428,76 @@ struct Canvas: View {
     .onPreferenceChange(CanvasSafeAreaInsetsKey.self) { newValue in
       topSafeAreaInset = newValue?.top ?? 0
       bottomSafeAreaInset = newValue?.bottom ?? 0
+      trailingSafeAreaInset = newValue?.trailing ?? 0
+      interactor.updateCanvasChrome { $0.deviceSafeArea = newValue?.bottom ?? 0 }
     }
+    .background {
+      if layout != .stacked {
+        GeometryReader { geo in
+          Color.clear
+            .preference(
+              key: LayoutGeometryKey.self,
+              value: LayoutGeometry(width: geo.size.width, minX: geo.frame(in: .global).minX),
+            )
+        }
+        // The whole editor, with the navigation bar and the system bars, decides the layout. The hinge is reported
+        // here only, not to a view inside the safe area.
+        GeometryReader { geo in
+          Color.clear
+            .preference(
+              key: EditorGeometryKey.self,
+              value: EditorGeometry(size: geo.size, minX: geo.frame(in: .global).minX, division: division(in: geo)),
+            )
+        }
+        .ignoresSafeArea()
+        .id(hingeChangeCount)
+      }
+    }
+    .modifier(HingeChangeCounter(count: $hingeChangeCount, isEnabled: layout != .stacked))
+    .onPreferenceChange(LayoutGeometryKey.self) { newValue in
+      layoutGeometry = newValue
+    }
+    .onPreferenceChange(EditorGeometryKey.self) { newValue in
+      editorGeometry = newValue
+    }
+    .onChange(of: resolvedIsSideBySide) { newValue in
+      // The bottom inset changes in the same update as the trailing inset and without the minimize animation, so a
+      // switch moves the canvas once and the engine zooms once.
+      isSideBySide = newValue
+      if interactor.isSideBySideLayout != newValue {
+        interactor.isSideBySideLayout = newValue
+      }
+      animatedSafeAreaInsetHeight = safeAreaInsetHeight(isSideBySide: newValue)
+    }
+    .environment(\.imglyIsSideBySideLayout, isSideBySide)
+    .preference(key: ColumnWidthKey.self, value: column.width)
     .onChange(of: verticalSizeClass) { newValue in
       interactor.verticalSizeClass = newValue
     }
-    .onChange(of: safeAreaInsetHeight) { newValue in
+    // The inset of the resolved layout, so a layout switch and this change report the same value in one update.
+    .onChange(of: safeAreaInsetHeight(isSideBySide: resolvedIsSideBySide)) { newValue in
       // Skip animation during initial setup
       if !hasCompletedInitialSetup {
         hasCompletedInitialSetup = true
         animatedSafeAreaInsetHeight = newValue
+        // After a launch in the column the first change is a layout switch, so it records the sheet as the switch
+        // below does, otherwise the close of a sheet carried into stacked animates the inset.
+        wasSheetPresented = interactor.sheet.isPresented && !interactor.allowsExpandedBottomPanelWithSheet
+        return
+      }
+
+      // A layout switch already set the inset. The sheet check below does not run, so its state is recorded here,
+      // otherwise the close of a sheet that was open during the switch animates the inset. Only a sheet that
+      // collapses the bottom panel counts: the close of another one changes no inset, so nothing clears its state.
+      if newValue == animatedSafeAreaInsetHeight {
+        wasSheetPresented = interactor.sheet.isPresented && !interactor.allowsExpandedBottomPanelWithSheet
+        return
+      }
+      // The first stacked panel height after a launch in the column applies at once, as a layout switch does. The
+      // current value, because this change can report a height from before the panel was measured.
+      if needsStackedPanelHeight, interactor.canvasChrome.minimizedBottomPanel > 0 {
+        needsStackedPanelHeight = false
+        animatedSafeAreaInsetHeight = safeAreaInsetHeight
         return
       }
 
@@ -446,6 +591,72 @@ struct Canvas: View {
   }
 }
 
+/// The hinge of an open foldable, vertical or horizontal.
+private func division(in geometry: GeometryProxy) -> CGRect? {
+  // The reserved region APIs exist from the iOS 27.1 SDK on, gated for the reason at `AdaptiveNavigationBar`.
+  #if canImport(SwiftUI, _version: 8.0.85)
+    guard #available(iOS 27.1, *) else { return nil }
+    // The open iPhone Duo simulator reports its hinge as inactive.
+    return geometry.reservedRegions(kind: .division, options: .includeInactive).first?.frame
+  #else
+    return nil
+  #endif
+}
+
+private struct HingeChangeCounter: ViewModifier {
+  @Binding var count: Int
+  let isEnabled: Bool
+
+  func body(content: Content) -> some View {
+    // iOS 27.1 SDK only, for the reason at `AdaptiveNavigationBar`.
+    #if canImport(SwiftUI, _version: 8.0.85)
+      if #available(iOS 27.1, *) {
+        content.onHingeChange(isEnabled: isEnabled) { _, _ in
+          count += 1
+        }
+      } else {
+        content
+      }
+    #else
+      content
+    #endif
+  }
+}
+
+/// The width and the global position of the overlays, which keep the safe area.
+private struct LayoutGeometry: Equatable {
+  let width: CGFloat
+  let minX: CGFloat
+}
+
+private struct EditorGeometryKey: PreferenceKey {
+  static let defaultValue: EditorGeometry? = nil
+  static func reduce(value: inout EditorGeometry?, nextValue: () -> EditorGeometry?) {
+    value = value ?? nextValue()
+  }
+}
+
+private struct LayoutGeometryKey: PreferenceKey {
+  static let defaultValue: LayoutGeometry? = nil
+  static func reduce(value: inout LayoutGeometry?, nextValue: () -> LayoutGeometry?) {
+    value = value ?? nextValue()
+  }
+}
+
+private struct EditorGeometry: Equatable {
+  let size: CGSize
+  let minX: CGFloat
+  let division: CGRect?
+}
+
+/// The width of the trailing column, for the sheet that `EditorUI` draws in it.
+struct ColumnWidthKey: PreferenceKey {
+  static let defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
+}
+
 private struct CanvasSafeAreaInsetsKey: PreferenceKey {
   static let defaultValue: EdgeInsets? = nil
   static func reduce(value: inout EdgeInsets?, nextValue: () -> EdgeInsets?) {
@@ -453,10 +664,14 @@ private struct CanvasSafeAreaInsetsKey: PreferenceKey {
   }
 }
 
+/// Whether the bottom panel is minimized, or nil while no panel is in the hierarchy to say.
+///
+/// Text mode takes the timeline out, and a `Bool` would report the absent panel as full height.
 @_spi(Internal) public struct BottomPanelIsMinimizedKey: PreferenceKey {
-  @_spi(Internal) public static let defaultValue: Bool = false
-  @_spi(Internal) public static func reduce(value: inout Bool, nextValue: () -> Bool) {
-    value = nextValue()
+  @_spi(Internal) public static let defaultValue: Bool? = nil
+  /// Takes the last panel that reported, and keeps the current value when none did.
+  @_spi(Internal) public static func reduce(value: inout Bool?, nextValue: () -> Bool?) {
+    value = nextValue() ?? value
   }
 }
 

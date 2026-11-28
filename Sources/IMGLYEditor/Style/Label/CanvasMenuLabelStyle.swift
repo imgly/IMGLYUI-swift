@@ -37,7 +37,9 @@ public struct CanvasMenuLabelStyle: LabelStyle {
       case .titleOnly:
         title(configuration)
       case .iconOnly:
-        icon(configuration)
+        // SwiftUI's icon-only style keeps the title as the accessibility label, otherwise VoiceOver reads no name.
+        Label { configuration.title } icon: { icon(configuration) }
+          .labelStyle(.iconOnly)
       }
     }
     .padding([.leading, .trailing], 12)

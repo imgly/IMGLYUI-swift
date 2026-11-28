@@ -25,15 +25,19 @@ enum AudioRecordMode {
 /// Delegate protocol for handling audio recording events.
 @MainActor
 protocol AudioRecordDelegate: AnyObject {
-  func audioEngineDidEncounterError(_ engine: AudioRecordManager, error: AudioRecordError)
-  func audioEngineDidReceiveBuffer(_ engine: AudioRecordManager, buffer: AVAudioPCMBuffer, atTime: AVAudioTime)
-  func engineWasInterrupted(_ engine: AudioRecordManager)
-  func engineConfigurationHasChanged(_ engine: AudioRecordManager)
+  func audioEngineDidEncounterError(_ engine: any AudioRecordManagerProvider, error: AudioRecordError)
+  func audioEngineDidReceiveBuffer(
+    _ engine: any AudioRecordManagerProvider,
+    buffer: AVAudioPCMBuffer,
+    atTime: AVAudioTime,
+  )
+  func engineWasInterrupted(_ engine: any AudioRecordManagerProvider)
+  func engineConfigurationHasChanged(_ engine: any AudioRecordManagerProvider)
 }
 
 /// Protocol for providing audio recording functionality.
 @MainActor
-protocol AudioRecordManagerProvider {
+protocol AudioRecordManagerProvider: AnyObject {
   var status: AudioRecordStatus { get }
   var delegate: AudioRecordDelegate? { get set }
 

@@ -66,6 +66,7 @@ import SwiftUI
 
   @_spi(Internal) public var colorPalette: [NamedColor]?
   @_spi(Internal) public var zoomPadding: CGFloat?
+  @_spi(Internal) public var layout: EditorLayout?
 
   @_spi(Internal) public init() {
     dockModifications = []

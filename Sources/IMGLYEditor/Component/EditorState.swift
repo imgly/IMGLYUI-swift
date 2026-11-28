@@ -7,6 +7,18 @@ public protocol EditorState {
   var isExporting: Bool { get }
   /// The view mode of the editor.
   var viewMode: EditorViewMode { get }
+  /// The layout that the editor shows. It can differ from ``EditorConfiguration/layout``, the layout that the app asks
+  /// for: it is ``EditorLayout/stacked`` wherever ``EditorLayout/sideBySide`` does not apply, such as on a phone in
+  /// portrait.
+  var layout: EditorLayout { get }
+}
+
+public extension EditorState {
+  /// ``EditorLayout/stacked`` for a conforming type that does not implement ``EditorState/layout``. The states that the
+  /// editor passes to components report the layout that it shows.
+  var layout: EditorLayout {
+    .stacked
+  }
 }
 
 /// The view mode of the editor.

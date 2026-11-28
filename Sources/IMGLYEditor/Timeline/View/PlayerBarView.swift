@@ -11,6 +11,7 @@ struct PlayerBarView: View {
   let itemContext: Timeline.ItemContext?
 
   @EnvironmentObject private var editorInteractor: Interactor
+  @Environment(\.imglyIsSideBySideLayout) private var isSideBySide
 
   /// A header item paired with the id its `ForEach` renders it under.
   private typealias UniqueItem = (id: EditorComponentID, item: any Timeline.Item)
@@ -31,7 +32,10 @@ struct PlayerBarView: View {
       // Return items with unique IDs, per group: each placement is its own `ForEach`, so a
       // non-unique id only has to be distinct among the items rendered beside it.
       return try groups.mapValues { items in
-        try context.visible(items).enumerated().map {
+        // The expand toggle renders nothing in side by side, so a header of only the toggle drops the bar there.
+        try context.visible(items).filter {
+          !(isSideBySide && $0.id.value == Timeline.Buttons.ID.toggleExpanded.value)
+        }.enumerated().map {
           let item = $1
           var id = item.id
           if !id.isUnique {

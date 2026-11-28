@@ -8,6 +8,7 @@ public enum BottomPanel {
     let isCreating: Bool
     let isExporting: Bool
     let viewMode: EditorViewMode
+    let layout: EditorLayout
   }
 }
 

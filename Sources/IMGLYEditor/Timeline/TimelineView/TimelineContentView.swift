@@ -75,6 +75,8 @@ struct TimelineContentView: View {
 
   @State private var lastZoomLevel: CGFloat = 1
   @State var overflowWidth: CGFloat = 0
+  /// In points. A measured width that differs by less is the same width.
+  private let overflowWidthTolerance: CGFloat = 0.5
 
   @State var needsRestoreVerticalOffset = true
 
@@ -153,14 +155,18 @@ struct TimelineContentView: View {
               render(addAudio, in: itemContext)
             }
             .background {
-              // Measure the width of all contained clips, including the overflow.
+              // The tracks take the proposed width, so this measures that width or a wider fixed-width row, Add Audio.
               GeometryReader { geometry in
                 Color.clear
                   .preference(key: TimelineOverflowSizeKey.self, value: geometry.size.width)
               }
             }
             .onPreferenceChange(TimelineOverflowSizeKey.self) { width in
-              overflowWidth = width
+              // The paddings below do not always give the measured width back exactly, such as on an 867-point
+              // timeline, so each layout can measure about 1e-13 points more. Writing that would lay out without end.
+              if abs(width - overflowWidth) >= overflowWidthTolerance {
+                overflowWidth = width
+              }
             }
             .padding(.horizontal, viewportWidth / 2)
             .padding(.trailing, -(overflowWidth - (timeline.totalWidth)))

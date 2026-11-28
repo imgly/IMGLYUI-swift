@@ -18,7 +18,7 @@ extension Interactor: EditorEventHandler {
     switch event {
     case let event as EditorEvents.ShareFile:
       // Fix `.tintAdjustmentMode` to stay `.normal` when export sheet was presented.
-      delayIfNecessary(hideExportSheet() || hideSheet()) { [weak self] in
+      delayIfNecessary(hideExportSheet() || hideSheetWithCloseAnimation()) { [weak self] in
         self?.shareItem = .url([event.url])
       }
     case is EditorEvents.OnClose:
@@ -26,7 +26,7 @@ extension Interactor: EditorEventHandler {
         onClose()
       } else {
         // Always dismiss any open sheet before calling onClose on iOS 16, to avoid iOS presentation conflicts
-        delayIfNecessary(hideSheet()) { [weak self] in
+        delayIfNecessary(hideSheetWithCloseAnimation()) { [weak self] in
           self?.onClose()
         }
       }
@@ -293,7 +293,7 @@ extension Interactor: EditorEventHandler {
   }
 
   func showExportSheet(_ state: ExportView.State) {
-    delayIfNecessary(hideSheet()) { [weak self] in
+    delayIfNecessary(hideSheetWithCloseAnimation()) { [weak self] in
       self?.export.show(state)
     }
   }
@@ -304,6 +304,13 @@ extension Interactor: EditorEventHandler {
       export.hide()
     }
     return wasPresented
+  }
+
+  /// Hides the sheet and returns whether the next presentation waits for its close. A column sheet is no system
+  /// presentation, so the next presentation does not wait for it.
+  private func hideSheetWithCloseAnimation() -> Bool {
+    let wasColumnSheet = isColumnSheetPresented
+    return hideSheet() && !wasColumnSheet
   }
 
   @discardableResult func hideSheet() -> Bool {

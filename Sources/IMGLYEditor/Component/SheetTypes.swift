@@ -393,7 +393,7 @@ public extension SheetType where Self == SheetTypes.ClipSpeed {
   /// Creates a ``SheetType`` that is used to control the playback speed of clips.
   /// - Parameter style: The style of the sheet. By default, the ``SheetStyle/only(isFloating:detent:)`` style is used.
   /// - Returns: The created ``SheetTypes/ClipSpeed`` sheet type.
-  static func clipSpeed(style: SheetStyle = .only(detent: .imgly.tiny)) -> Self {
+  static func clipSpeed(style: SheetStyle = .only(detent: .imgly.small)) -> Self {
     Self(style: style)
   }
 }

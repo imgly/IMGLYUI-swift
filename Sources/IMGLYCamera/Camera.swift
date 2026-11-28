@@ -143,7 +143,7 @@ public struct Camera: View {
   /// - Returns: `true` if the given `mode` is supported, otherwise `false`.
   public static func isModeSupported(_ mode: CameraMode) -> Bool {
     switch mode {
-    case .dualCamera: CaptureService.isMultiCamSupported
+    case .dualCamera: CameraModel.captureSourceType.isMultiCamSupported
     default: true
     }
   }
@@ -336,26 +336,39 @@ public struct Camera: View {
     }
   }
 
-  @ViewBuilder private func cameraCanvas(controlInsets: EdgeInsets) -> some View {
+  private var isCanvasShown: Bool {
     switch camera.state {
-    case .preparing:
-      ProgressView().cameraRotated().padding(controlInsets)
-    case let .error(error):
-      CameraErrorView(error: error) {
-        camera.retry()
-      }
-      .cameraRotated().padding(controlInsets)
-    default:
+    case .preparing, .error: false
+    default: true
+    }
+  }
+
+  private func cameraCanvas(controlInsets: EdgeInsets) -> some View {
+    ZStack {
+      // The canvas stays mounted while the camera keeps its engine, otherwise the engine's leak check fails in a
+      // debug build when the error view or a retry takes its place.
       if let interactor = camera.interactor {
         CameraCanvasView(interactor: interactor)
-          .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+          .onAppear { UIApplication.shared.isIdleTimerDisabled = isCanvasShown }
+          .onChange(of: isCanvasShown) { UIApplication.shared.isIdleTimerDisabled = $0 }
           .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-          .opacity(camera.shouldShowCamera ? 1 : 0)
+          .opacity(isCanvasShown && camera.shouldShowCamera ? 1 : 0)
           .overlay {
-            if camera.isLoadingAsset {
+            if isCanvasShown, camera.isLoadingAsset {
               ProgressView().cameraRotated().padding(controlInsets)
             }
           }
+      }
+      switch camera.state {
+      case .preparing:
+        ProgressView().cameraRotated().padding(controlInsets)
+      case let .error(error):
+        CameraErrorView(error: error) {
+          camera.retry()
+        }
+        .cameraRotated().padding(controlInsets)
+      default:
+        EmptyView()
       }
     }
   }

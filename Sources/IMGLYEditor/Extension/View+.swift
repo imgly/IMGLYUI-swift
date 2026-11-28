@@ -68,12 +68,14 @@ extension IMGLY where Wrapped: View {
   func canvasAction(anchor: UnitPoint = .top,
                     topSafeAreaInset: CGFloat,
                     bottomSafeAreaInset: CGFloat,
+                    trailingInset: CGFloat,
                     isVisible: Bool = true,
                     @ViewBuilder action: @escaping () -> some View) -> some View {
     wrapped.modifier(CanvasAction(
       anchor: anchor,
       topSafeAreaInset: topSafeAreaInset,
       bottomSafeAreaInset: bottomSafeAreaInset,
+      trailingInset: trailingInset,
       isVisible: isVisible,
       action: action,
     ))
@@ -99,6 +101,15 @@ extension IMGLY where Wrapped: View {
     } else {
       legacyPresentationConfiguration(largestUndimmedDetent)
     }
+  }
+
+  /// The page color of a sheet that is not a `List`. The legacy design gets the grouped color of a `List`.
+  /// The iOS 26 design gets none, so the sheet shows the system glass, as a `List` does there.
+  @MainActor
+  func sheetBackground() -> some View {
+    // A bare `Color` selects the `ShapeStyle` overload, which also fills the safe areas under the title bar and the
+    // home indicator. A view built from the color does not.
+    wrapped.background(DesignSystem.usesLegacyDesign ? Color(.systemGroupedBackground) : .clear)
   }
 
   @MainActor

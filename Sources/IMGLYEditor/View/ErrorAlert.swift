@@ -6,8 +6,9 @@ struct ErrorAlert: ViewModifier {
   let isSheet: Bool
 
   @State private var error = AlertState()
+  // The sheet in the trailing column has no error host of its own, so the editor shows its errors.
   private var isActive: Bool {
-    isSheet == interactor.sheet.isPresented
+    isSheet == interactor.isWindowSheetPresented
   }
 
   @Environment(\.dismiss) private var dismiss

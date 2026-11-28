@@ -10,13 +10,13 @@ struct FontSheet: View {
     interactor.fontLibrary
   }
 
-  var assets: [AssetLoader.Asset] {
+  var sections: [[AssetLoader.Asset]] {
     if let fontFamilies {
-      fontFamilies.compactMap {
+      [fontFamilies.compactMap {
         fontLibrary.assetFor(typefaceName: $0)
-      }
+      }]
     } else {
-      fontLibrary.assets
+      fontLibrary.sections
     }
   }
 
@@ -24,7 +24,12 @@ struct FontSheet: View {
     let fontAssetID = interactor.bindFontAssetID(id, overrideScopes: [.key(.textCharacter)])
 
     DismissableTitledSheet(.imgly.localized("ly_img_editor_postcard_sheet_font_title")) {
-      ListPicker(data: [assets], selection: fontAssetID) { asset, isSelected in
+      ListPicker(
+        data: sections,
+        selection: fontAssetID,
+        sectionTitle: FontLibrary.sectionTitle,
+        topRow: fontFamilies == nil && interactor.isFontUploadEnabled ? AnyView(FontUploadButton()) : nil,
+      ) { asset, isSelected in
         FontLoader(fontURL: asset.result.payload?.typeface?.previewFont?.uri) { fontName in
           Label(asset.labelOrTypefaceName ?? "Unnamed Typeface", systemImage: "checkmark")
             .labelStyle(.icon(hidden: !isSelected, titleFont: .custom(fontName, size: 17)))

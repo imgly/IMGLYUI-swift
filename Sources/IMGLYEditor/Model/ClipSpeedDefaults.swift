@@ -12,5 +12,4 @@ enum ClipSpeedDefaults {
   /// so this sizes only one move of the VoiceOver adjust gesture. Typed entry
   /// is unaffected: `NumberStepperField` applies a typed value as written.
   static let durationStep: Double = 0.1
-  static let rowHeight: CGFloat = 44
 }

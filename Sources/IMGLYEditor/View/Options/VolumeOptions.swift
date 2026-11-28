@@ -9,7 +9,9 @@ struct VolumeOptions: View {
   let volumeGetter: Interactor.PropertyGetter<Double> = { engine, id, _, _ in
     let type = try engine.block.getType(id)
     let isAudio = type == Interactor.BlockType.audio.rawValue
-    let block = isAudio ? id : try engine.block.getFill(id)
+    guard let block = isAudio ? id : try engine.block.getFill(id) else {
+      throw Error(errorDescription: "The block has no fill.")
+    }
     return Double(try engine.block.getVolume(block))
   }
 
@@ -18,7 +20,9 @@ struct VolumeOptions: View {
     try blocks.forEach { id in
       let type = try engine.block.getType(id)
       let isAudio = type == Interactor.BlockType.audio.rawValue
-      let block = isAudio ? id : try engine.block.getFill(id)
+      guard let block = isAudio ? id : try engine.block.getFill(id) else {
+        throw Error(errorDescription: "The block has no fill.")
+      }
       let volume = try engine.block.getVolume(block)
       // Also runs when only the mute state disagrees with the value, so this
       // setter alone decides mute: 0 mutes, anything above unmutes.
@@ -38,7 +42,9 @@ struct VolumeOptions: View {
   let mutedGetter: Interactor.PropertyGetter<Bool> = { engine, id, _, _ in
     let type = try engine.block.getType(id)
     let isAudio = type == Interactor.BlockType.audio.rawValue
-    let block = isAudio ? id : try engine.block.getFill(id)
+    guard let block = isAudio ? id : try engine.block.getFill(id) else {
+      throw Error(errorDescription: "The block has no fill.")
+    }
     return try engine.block.isMuted(block)
   }
 
@@ -47,7 +53,9 @@ struct VolumeOptions: View {
     try blocks.forEach { id in
       let type = try engine.block.getType(id)
       let isAudio = type == Interactor.BlockType.audio.rawValue
-      let block = isAudio ? id : try engine.block.getFill(id)
+      guard let block = isAudio ? id : try engine.block.getFill(id) else {
+        throw Error(errorDescription: "The block has no fill.")
+      }
       if try engine.block.isMuted(block) != value {
         let volume = try engine.block.getVolume(block)
         if value == false, volume == 0 {

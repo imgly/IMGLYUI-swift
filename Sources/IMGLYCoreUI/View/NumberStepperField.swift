@@ -19,6 +19,9 @@ import SwiftUI
   var isEnabled: Bool = true
   /// `false` shows a bare editable pill without the `[−] [+]` buttons.
   var showsButtons: Bool = true
+  /// Shown instead of the value and the unit, such as `Auto` while the engine picks the value. A step or a typed
+  /// value still sets a number.
+  var valueLabel: String?
   /// Reports the start and end of one press, hold, typed edit, or VoiceOver
   /// adjustment, never each repeated step, so a caller adds one undo step on `false`.
   var onEditingChanged: ((Bool) -> Void)?
@@ -52,6 +55,7 @@ import SwiftUI
     decimals: Int? = nil,
     isEnabled: Bool = true,
     showsButtons: Bool = true,
+    valueLabel: String? = nil,
     onEditingChanged: ((Bool) -> Void)? = nil,
   ) {
     _value = value
@@ -62,6 +66,7 @@ import SwiftUI
     self.decimals = decimals
     self.isEnabled = isEnabled
     self.showsButtons = showsButtons
+    self.valueLabel = valueLabel
     self.onEditingChanged = onEditingChanged
   }
 
@@ -78,7 +83,15 @@ import SwiftUI
   /// Locale-aware, and drops trailing zeros: `24 pt`, `24,5 pt`.
   /// ``commit()`` accepts both separators.
   private var displayText: String {
-    Double(value).formatted(.number.precision(.fractionLength(0 ... resolvedDecimals)).grouping(.never))
+    if let valueLabel {
+      return valueLabel
+    }
+    return Double(value).formatted(.number.precision(.fractionLength(0 ... resolvedDecimals)).grouping(.never))
+  }
+
+  /// A ``valueLabel`` is no number, so it has no unit.
+  private var shownUnit: String? {
+    valueLabel == nil ? unit : nil
   }
 
   /// The widest value the field shows, such as `88.8` for `6...90` at 1 decimal, in the locale's format.
@@ -144,7 +157,7 @@ import SwiftUI
     .accessibilityElement(children: isFocused ? .contain : .ignore)
     .accessibilityFocused($isStepperAccessibilityFocused)
     .accessibilityLabel(Text(title))
-    .accessibilityValue(Text(unit.map { "\(displayText) \($0)" } ?? displayText))
+    .accessibilityValue(Text(shownUnit.map { "\(displayText) \($0)" } ?? displayText))
     .accessibilityHint(Text(.imgly.localized("ly_img_editor_stepper_accessibility_hint_type_value")))
     .accessibilityAction {
       guard isEffectivelyEnabled else { return }
@@ -216,7 +229,7 @@ import SwiftUI
             }
           }
       }
-      if let unit {
+      if let unit = shownUnit {
         // The text field takes all free width, so a unit that may wrap breaks
         // into one letter per line.
         Text(verbatim: unit)

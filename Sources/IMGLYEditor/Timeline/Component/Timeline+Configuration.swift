@@ -82,6 +82,9 @@ public extension Timeline {
       /// By default the timeline is ``HeightMode/dynamic(maximumTracks:)`` with three tracks, and
       /// ``HeightMode/fixed(tracks:)`` with one track in a compact vertical size class, where a
       /// taller timeline leaves no room for the canvas.
+      ///
+      /// ``EditorLayout/sideBySide``, where it applies, ignores the height: the timeline fills the trailing column and
+      /// has no expand toggle. The expanded state keeps its value for ``EditorLayout/stacked``.
       public var height: Timeline.Height = { context in
         context.verticalSizeClass == .compact ? .fixed(tracks: 1) : .dynamic()
       }

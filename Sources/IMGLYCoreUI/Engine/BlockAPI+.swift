@@ -28,7 +28,7 @@ extension MappedType {
 
 /// Property block type to redirect the generic get/set `BlockAPI` methods.
 @_spi(Internal) public enum PropertyBlock {
-  /// `strokeFill` is the fill block that paints the stroke. A block whose stroke has no fill throws.
+  /// `strokeFill` is the fill block that paints the stroke. A block whose slot holds no block throws.
   case fill, blur, shape, strokeFill
 }
 
@@ -36,9 +36,9 @@ extension MappedType {
   private func resolve(_ propertyBlock: PropertyBlock?, parent: DesignBlockID) throws -> DesignBlockID {
     switch propertyBlock {
     case .none: parent
-    case .fill: try getFill(parent)
-    case .blur: try getBlur(parent)
-    case .shape: try getShape(parent)
+    case .fill: try nonNil(getFill(parent))
+    case .blur: try nonNil(getBlur(parent))
+    case .shape: try nonNil(getShape(parent))
     case .strokeFill: try nonNil(getStrokeFill(parent))
     }
   }
@@ -169,8 +169,8 @@ extension MappedType {
       if colorFillType == .none {
         try setFillEnabled(parentId, enabled: false)
       } else {
-        if try supportsFill(parentId) {
-          try destroy(getFill(parentId))
+        if try supportsFill(parentId), let oldFill = try getFill(parentId) {
+          try destroy(oldFill)
         }
         let newFill = try createFill(colorFillType.fillType())
         try setFill(parentId, fill: newFill)
@@ -447,6 +447,15 @@ extension MappedType {
     guard type == DesignBlockType.track.rawValue,
           let firstChild = try getChildren(id).first else { return false }
     return try getType(firstChild) == DesignBlockType.audio.rawValue
+  }
+}
+
+// MARK: - Playback
+
+@_spi(Internal) public extension BlockAPI {
+  /// Whether `id` has the `playback/reversed` property: a video fill or an audio block.
+  func supportsReversePlayback(_ id: DesignBlockID) throws -> Bool {
+    try findAllProperties(id).contains(Property.key(.playbackReversed).rawValue)
   }
 }
 

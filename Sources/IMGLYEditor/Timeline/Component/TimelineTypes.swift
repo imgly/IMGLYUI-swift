@@ -130,6 +130,7 @@ extension Timeline.ItemContext {
         isCreating: interactor.isCreating,
         isExporting: interactor.isExporting,
         viewMode: interactor.viewMode,
+        layout: interactor.shownLayout,
       ),
       verticalSizeClass: verticalSizeClass,
       interactor: interactor,

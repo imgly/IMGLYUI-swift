@@ -45,12 +45,17 @@ struct AnimationTabBar: View {
           Circle()
             .fill(hasAnimation(tab) ? Color.accentColor : .clear)
             .frame(width: 6, height: 6)
+            // A segment of the picker drops an accessibility value, so the dot of an applied tab is its own element.
+            .accessibilityElement()
+            .accessibilityIdentifier("ly_img_editor_sheet_animations_tab_mark_\(tab.group)")
+            .accessibilityValue(Text(.imgly.localized("ly_img_editor_sheet_animations_tab_value_applied")))
+            .accessibilityHidden(!hasAnimation(tab))
             .frame(maxWidth: .infinity)
         }
       }
       .padding(.horizontal, 16)
     }
     .padding(.bottom, 4)
-    .background(Color(.systemGroupedBackground))
+    .imgly.sheetBackground()
   }
 }

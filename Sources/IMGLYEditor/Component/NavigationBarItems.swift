@@ -257,7 +257,7 @@ public extension NavigationBar.Buttons {
     },
     isEnabled: @escaping NavigationBar.Context.To<Bool> = { !$0.state.isCreating },
     isVisible: @escaping NavigationBar.Context.To<Bool> = {
-      try $0.state.isCreating || $0.engine?.block.find(byType: .stack).first != nil
+      $0.state.isCreating || (try? $0.engine?.scene.getAutoLayout()) != nil
     },
   ) -> some NavigationBar.Item {
     NavigationBar.Button(

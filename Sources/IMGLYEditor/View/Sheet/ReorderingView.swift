@@ -1,3 +1,4 @@
+@_spi(Internal) import IMGLYCoreUI
 import SwiftUI
 
 /// Wraps the thumbnails that reorder the `Clip`s in a `Track`.
@@ -37,6 +38,7 @@ struct ReorderingView: View {
       }
     }
     .scrollIndicators(.never)
+    .modifier(EndsAtVerticalToolbar())
     .background {
       if track.clips.count > 0 {
         Text(.imgly.localized("ly_img_editor_sheet_reorder_label_info"))

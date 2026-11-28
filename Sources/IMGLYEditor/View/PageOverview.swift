@@ -45,10 +45,29 @@ private struct PageGrid: View {
 
   private var addPageThumbnailButton: some View {
     SelectableItem(title: "", selected: false) {
-      Button {
-        interactor.actionButtonTapped(for: .addPage(interactor.pageCount))
-      } label: {
-        AddPageThumbnail()
+      Group {
+        if interactor.pageTemplateSourceIDs.isEmpty {
+          Button {
+            interactor.actionButtonTapped(for: .addPage(interactor.pageCount))
+          } label: {
+            AddPageThumbnail()
+          }
+        } else {
+          Menu {
+            Button {
+              interactor.actionButtonTapped(for: .addPage(interactor.pageCount))
+            } label: {
+              Text(.imgly.localized("ly_img_editor_pages_view_mode_add_page_menu_blank_page"))
+            }
+            Button {
+              interactor.openPageTemplateLibrary(insertAt: interactor.pageCount)
+            } label: {
+              Text(.imgly.localized("ly_img_editor_pages_view_mode_add_page_menu_from_template"))
+            }
+          } label: {
+            AddPageThumbnail()
+          }
+        }
       }
       .buttonStyle(.plain)
       .frame(minHeight: minThumbnailHeight)
@@ -194,6 +213,11 @@ private struct PageThumbnail: View {
     return max(min(idealHeight, maxHeight), minHeight)
   }
 
+  /// Clamped only by `maxHeight` and not by `minHeight`, so that the image fits the frame and matches screen pixels.
+  private var imageHeight: CGFloat? {
+    idealHeight.map { min($0, maxHeight) }
+  }
+
   private var debounceDuration: Duration {
     switch (isInitialLoading, isSelected) {
     case (true, true):
@@ -211,7 +235,15 @@ private struct PageThumbnail: View {
     ZStack {
       if let image {
         GridItemBackground()
-        Image(uiImage: image.value)
+        // An image of the requested height draws at its own size, because the frame width is not rounded to
+        // pixels: fit would shrink it by a pixel and blur it. A cached image of another height scales to fit.
+        if image.value.size.height == imageHeight {
+          Image(uiImage: image.value)
+        } else {
+          Image(uiImage: image.value)
+            .resizable()
+            .scaledToFit()
+        }
       } else {
         GridItemBackground()
           .imgly.shimmer()
@@ -237,27 +269,29 @@ private struct PageThumbnail: View {
       guard image?.refresh != refresh else {
         return
       }
-      guard let idealHeight else {
+      guard let clampedHeight = imageHeight else {
         return
       }
       do {
-        // Debounce with "priority" to keep moving pages and scrolling smooth as generating thumbnails will put high
-        // preasure on the main thread for a very short moment. `AsyncChannel` from swift-async-algorithms could be used
-        // to serialize thumbnail requests. Selectively updating `page.refresh` would also help (see
-        // `PageOverviewState.init(from engine:)`).
+        // Cached thumbnails display immediately — no debounce, no animation.
+        if let cached = interactor.cachedPageThumbnail(page.block, height: clampedHeight, scale: displayScale) {
+          image = (cached, refresh)
+          return
+        }
+
+        // Debounce to keep moving pages and scrolling smooth as generating thumbnails puts high pressure on the
+        // main thread for a very short moment. Requests are processed newest-first (LIFO) so the most recently
+        // appeared cells populate first; cancellation (cell scrolled out) withdraws the request.
         try await Task.sleep(for: debounceDuration)
         try Task.checkCancellation()
-        // Clamp ideal height only by `maxHeight` and not by `minHeight` to make the resulting image fit and match
-        // screen pixels!
-        let clampedHeight = min(idealHeight, maxHeight)
-        let image = try await interactor.generatePageThumbnail(page.block, height: clampedHeight, scale: displayScale)
+        let thumbnail = try await interactor.pageThumbnail(page.block, height: clampedHeight, scale: displayScale)
         try Task.checkCancellation()
         if isInitialLoading {
           withAnimation(.linear(duration: 0.15)) {
-            self.image = (image, refresh)
+            image = (thumbnail, refresh)
           }
         } else {
-          self.image = (image, refresh)
+          image = (thumbnail, refresh)
         }
       } catch {}
     }

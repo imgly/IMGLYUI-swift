@@ -13,7 +13,7 @@ struct ReorderOptions: View {
         )
         .environmentObject(AnyTimelineInteractor(erasing: interactor))
       }
-      .background(Color(.systemGroupedBackground))
+      .imgly.sheetBackground()
       // The timeline hides while a sheet is open, so the sheet shows the toast of a reorder itself.
       if viewModel.isTransitionRemovedToastVisible {
         ToastView(

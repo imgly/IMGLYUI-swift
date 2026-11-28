@@ -49,7 +49,11 @@ struct CaptionsSheet: View {
   @State private var deepLinkTarget: DesignBlockID?
   /// The detent to restore after editing. While a caption is being edited the sheet grows to
   /// `.imgly.large` so the row clears the keyboard; this remembers the detent to return to.
-  @State private var detentBeforeEditing: PresentationDetent?
+  private var detentBeforeEditing: PresentationDetent? {
+    get { interactor.sheet.detentBeforeEditing }
+    nonmutating set { interactor.sheet.detentBeforeEditing = newValue }
+  }
+
   /// The in-flight caption generation; non-nil swaps the empty state for the "Generating Captions" view.
   /// Cancel cancels the task — nothing is created until the transcription completes and its result is
   /// imported, so cancelling leaves the scene untouched. Dismissing the sheet does *not* cancel: the task
@@ -87,7 +91,7 @@ struct CaptionsSheet: View {
   var body: some View {
     TitledSheet(title) {
       content
-        .background(Color(uiColor: .systemGroupedBackground))
+        .imgly.sheetBackground()
         // The action bar rides above the keyboard as a bottom safe-area inset rather than a
         // `ToolbarItemGroup(placement: .keyboard)`: a keyboard toolbar is wrapped in system chrome, so any
         // padding lands *inside* it and only inflates the bar. Drawing the islands here — the same shape
@@ -127,6 +131,9 @@ struct CaptionsSheet: View {
       let target = captionsInteractor.selectedCaption()
       deepLinkTarget = target
       selectedCaption = target
+      // A move between the window and the trailing column ends an edit without a change of `focusedCaption`, so
+      // the detent of that edit is restored here.
+      applyEditingChrome(focusedCaption)
       syncAddSheetDetent()
     }
     // The Add (empty) state locks to a single detent; the Edit state is resizable and grows while editing.

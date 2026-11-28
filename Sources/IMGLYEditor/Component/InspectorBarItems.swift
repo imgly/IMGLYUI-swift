@@ -413,8 +413,8 @@ public extension InspectorBar.Buttons {
       if try context.engine.block.supportsPlaybackControl(context.selection.block) {
         playbackBlock = context.selection.block
       } else if try context.engine.block.supportsFill(context.selection.block) {
-        let fill = try context.engine.block.getFill(context.selection.block)
-        guard try context.engine.block.supportsPlaybackControl(fill) else { return true }
+        guard let fill = try context.engine.block.getFill(context.selection.block),
+              try context.engine.block.supportsPlaybackControl(fill) else { return true }
         playbackBlock = fill
       } else {
         return true
@@ -461,7 +461,7 @@ public extension InspectorBar.Buttons {
             try context.engine.block.isAllowedByScope(context.selection.block, key: "fill/change") else {
         return false
       }
-      let fill = try context.engine.block.getFill(context.selection.block)
+      guard let fill = try context.engine.block.getFill(context.selection.block) else { return false }
       // Above 3x the video plays no audio, so it has no audio to separate.
       guard try !context.engine.block.isForceMuted(fill) else { return false }
       guard try context.engine.block.unstable_isAVResourceLoaded(fill) else { return true }
@@ -499,8 +499,8 @@ public extension InspectorBar.Buttons {
       if try context.engine.block.supportsPlaybackControl(context.selection.block) {
         playbackBlock = context.selection.block
       } else if try context.engine.block.supportsFill(context.selection.block) {
-        let fill = try context.engine.block.getFill(context.selection.block)
-        guard try context.engine.block.supportsPlaybackControl(fill) else { return false }
+        guard let fill = try context.engine.block.getFill(context.selection.block),
+              try context.engine.block.supportsPlaybackControl(fill) else { return false }
         playbackBlock = fill
       } else {
         return false
@@ -753,7 +753,8 @@ public extension InspectorBar.Buttons {
   /// is used.
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block type is
-  /// neither `DesignBlockType.audio` nor `.caption`, and its parent is not the background track.
+  /// neither `DesignBlockType.audio` nor `.caption`, its parent is not the background track, and its engine scope
+  /// `"layer/move"` is allowed.
   /// - Returns: The created button.
   static func moveAsClip(
     action: @escaping InspectorBar.Context.To<Void> = { $0.eventHandler.send(.moveSelectionAsClip) },
@@ -774,7 +775,8 @@ public extension InspectorBar.Buttons {
       // Captions omit Move-as-clip: they live only on the caption track.
       return try context.selection.type != .audio &&
         context.selection.type != .caption &&
-        !isBackgroundTrack(context.selection.parentBlock)
+        !isBackgroundTrack(context.selection.parentBlock) &&
+        context.engine.block.isAllowedByScope(context.selection.block, key: "layer/move")
     },
   ) -> some InspectorBar.Item {
     InspectorBar.Button(id: ID.moveAsClip, action: action, label: { context in
@@ -795,7 +797,7 @@ public extension InspectorBar.Buttons {
   /// used.
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block type is
-  /// not `DesignBlockType.audio` and its parent is the background track.
+  /// not `DesignBlockType.audio`, its parent is the background track, and its engine scope `"layer/move"` is allowed.
   /// - Returns: The created button.
   static func moveAsOverlay(
     action: @escaping InspectorBar.Context.To<Void> = { $0.eventHandler.send(.moveSelectionAsOverlay) },
@@ -814,7 +816,8 @@ public extension InspectorBar.Buttons {
         }
       }
       return try context.selection.type != .audio &&
-        isBackgroundTrack(context.selection.parentBlock)
+        isBackgroundTrack(context.selection.parentBlock) &&
+        context.engine.block.isAllowedByScope(context.selection.block, key: "layer/move")
     },
   ) -> some InspectorBar.Item {
     InspectorBar.Button(id: ID.moveAsOverlay, action: action, label: { context in
@@ -1169,13 +1172,14 @@ public extension InspectorBar.Buttons {
     },
     @ViewBuilder icon: @escaping InspectorBar.Context.To<some View> = { _ in Image.imgly.shape },
     isEnabled: @escaping InspectorBar.Context.To<Bool> = { _ in true },
-    isVisible: @escaping InspectorBar.Context.To<Bool> = {
-      try ($0.selection.fillType != .image || $0.selection.kind != "sticker") &&
-        $0.selection.kind != "animatedSticker" &&
-        $0.engine.block.isAllowedByScope($0.selection.block, key: "shape/change") &&
-        $0.engine.block.supportsShape($0.selection.block) &&
+    isVisible: @escaping InspectorBar.Context.To<Bool> = { context in
+      try (context.selection.fillType != .image || context.selection.kind != "sticker") &&
+        context.selection.kind != "animatedSticker" &&
+        context.engine.block.isAllowedByScope(context.selection.block, key: "shape/change") &&
+        context.engine.block.supportsShape(context.selection.block) &&
         [.star, .polygon, .rect].contains(
-          ShapeType(rawValue: $0.engine.block.getType($0.engine.block.getShape($0.selection.block))),
+          context.engine.block.getShape(context.selection.block)
+            .flatMap { try ShapeType(rawValue: context.engine.block.getType($0)) },
         )
     },
   ) -> some InspectorBar.Item {

@@ -76,7 +76,8 @@ open class EditorConfiguration {
     builder.assetLibrary
   }
 
-  /// The bottom panel configuration.
+  /// The bottom panel configuration. Where ``EditorLayout/sideBySide`` applies, the panel and the dock form the
+  /// trailing column. Without a bottom panel the editor stays ``EditorLayout/stacked``.
   open var bottomPanel: BottomPanel.Configuration? {
     builder.bottomPanel
   }
@@ -91,6 +92,18 @@ open class EditorConfiguration {
   /// The zoom padding for the canvas.
   open var zoomPadding: CGFloat? {
     builder.zoomPadding
+  }
+
+  /// The arrangement of the canvas and the panels. ``EditorLayout/sideBySide`` says where it applies. `nil` sets no
+  /// layout, so the layout of an earlier configuration stays. When no configuration sets one, the editor uses
+  /// ``EditorLayout/stacked``.
+  ///
+  /// The editor reads the layout whenever the configuration runs again, which happens when the view around the
+  /// editor redraws. So a layout read from SwiftUI state, such as `@State` or `@AppStorage`, switches the open
+  /// editor. An override of ``EditorConfiguration/layout`` that reads plain stored properties does not update the open
+  /// editor.
+  open var layout: EditorLayout? {
+    builder.layout
   }
 
   /// Creates a configuration with optional customizations.
@@ -139,6 +152,7 @@ public extension EditorConfiguration {
 
     private(set) var colorPalette: [NamedColor]?
     private(set) var zoomPadding: CGFloat?
+    private(set) var layout: EditorLayout?
 
     /// Creates an empty builder.
     public init() {}
@@ -305,6 +319,13 @@ public extension EditorConfiguration {
     public func zoomPadding(_ padding: CGFloat) {
       zoomPadding = padding
     }
+
+    /// Sets the arrangement of the canvas and the panels. The default is ``EditorLayout/stacked``.
+    /// ``EditorLayout/sideBySide`` says where it applies. ``EditorConfiguration/layout`` says when the editor reads the
+    /// layout again.
+    public func layout(_ layout: EditorLayout) {
+      self.layout = layout
+    }
   }
 }
 
@@ -423,6 +444,9 @@ extension EditorConfiguration {
     }
     if let padding = builder.zoomPadding ?? zoomPadding {
       composer.zoomPadding = padding
+    }
+    if let layout = builder.layout ?? layout {
+      composer.layout = layout
     }
   }
 }

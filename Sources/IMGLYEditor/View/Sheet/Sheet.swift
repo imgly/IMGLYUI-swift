@@ -3,12 +3,9 @@ import SwiftUI
 
 struct Sheet: View {
   @EnvironmentObject private var interactor: Interactor
-  @Environment(\.colorScheme) private var colorScheme
   private var sheet: SheetState {
     interactor.sheet
   }
-
-  @Environment(\.verticalSizeClass) private var verticalSizeClass
 
   @ViewBuilder func sheet(_ mode: SheetMode) -> some View {
     switch mode {
@@ -62,19 +59,6 @@ struct Sheet: View {
     }
   }
 
-  @State var hidePresentationDragIndicator: Bool = false
-
-  var dragIndicatorVisibility: Visibility {
-    if hidePresentationDragIndicator {
-      return .hidden
-    }
-    if verticalSizeClass == .compact {
-      // Landscape keeps the indicator only when the sheet is actually resizable.
-      return sheet.style.detents.count > 1 ? .visible : .hidden
-    }
-    return .visible
-  }
-
   var body: some View {
     Group {
       if let type = sheet.type {
@@ -92,14 +76,57 @@ struct Sheet: View {
       SheetDismissButton()
       // Don't apply .buttonStyle(.borderless)! It breaks asset library search and dismiss button on iOS 17.
     }
-    .onPreferenceChange(PresentationDragIndicatorHiddenKey.self) { newValue in
-      hidePresentationDragIndicator = newValue
-    }
     .pickerStyle(.menu)
-    .imgly.presentationConfiguration(sheet.style.largestUndimmedDetent)
-    .presentationDetents(sheet.style.detents, selection: $interactor.sheet.style.detent)
-    .presentationDragIndicator(dragIndicatorVisibility)
-    .preferredColorScheme(colorScheme)
+  }
+}
+
+/// The detents, the drag indicator, the background interaction and the interactive dismissal of the system sheet.
+/// `Sheet` and its contents do not apply them: in the trailing column the sheet has no presentation, and these
+/// modifiers would configure the presentation of an app that shows the editor in a sheet.
+struct SystemSheetPresentation: ViewModifier {
+  @EnvironmentObject private var interactor: Interactor
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+  @State private var hidePresentationDragIndicator = false
+
+  private var sheet: SheetState {
+    interactor.sheet
+  }
+
+  private var dragIndicatorVisibility: Visibility {
+    if hidePresentationDragIndicator {
+      return .hidden
+    }
+    if verticalSizeClass == .compact {
+      // Landscape keeps the indicator only when the sheet is actually resizable.
+      return sheet.style.detents.count > 1 ? .visible : .hidden
+    }
+    return .visible
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .onPreferenceChange(PresentationDragIndicatorHiddenKey.self) { newValue in
+        hidePresentationDragIndicator = newValue
+      }
+      .imgly.presentationConfiguration(sheet.style.largestUndimmedDetent)
+      .presentationDetents(sheet.style.detents, selection: $interactor.sheet.style.detent)
+      .presentationDragIndicator(dragIndicatorVisibility)
+      .modifier(VoiceoverDismissal(isVoiceover: sheet.type is SheetTypes.Voiceover))
+  }
+}
+
+/// A swipe would cancel a voiceover recording, so the voiceover sheet cannot be dismissed interactively. Other sheets
+/// get no modifier, because `interactiveDismissDisabled(false)` would override one that their content sets.
+private struct VoiceoverDismissal: ViewModifier {
+  let isVoiceover: Bool
+
+  func body(content: Content) -> some View {
+    if isVoiceover {
+      content.interactiveDismissDisabled()
+    } else {
+      content
+    }
   }
 }
 

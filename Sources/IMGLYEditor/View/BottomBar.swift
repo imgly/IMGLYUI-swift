@@ -9,6 +9,7 @@ struct BottomBar: View {
 
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.imglyIsSideBySideLayout) private var isSideBySideLayout
 
   private let leadingPadding: CGFloat = 60
 
@@ -54,7 +55,11 @@ struct BottomBar: View {
       return []
     }
 
-    var modes: [SheetMode] = [.editPage, .addPage, .moveUp, .moveDown, .duplicate]
+    var modes: [SheetMode] = [.editPage, .addPage]
+    if interactor.pageCount > 1 {
+      modes += [.moveUp, .moveDown]
+    }
+    modes.append(.duplicate)
     // Hide resize option when force crop is active to maintain forced dimensions
     if !interactor.isForceCropActive(for: id) {
       modes.append(.resize)
@@ -144,6 +149,9 @@ struct BottomBar: View {
           .drawingGroup()
           .blendMode(.destinationOut)
         }
+        // The scroll view draws under a side safe area, as the timeline does, so the mask reaches there too. Only on
+        // the trailing side, otherwise the leading fade moves away from the close button, which the buttons pass under.
+        .modifier(IgnoresSafeAreaBesideVerticalToolbar(edges: .trailing))
     }
     .overlay(alignment: .leading) {
       if isCloseButtonEnabled {
@@ -164,22 +172,27 @@ struct BottomBar: View {
     .animation(nil, value: content)
   }
 
+  /// In the trailing column the bar's top corner beside the canvas is round, as the corners of a column sheet are.
+  private var backgroundShape: UnevenRoundedRectangle {
+    UnevenRoundedRectangle(topLeadingRadius: isSideBySideLayout ? ColumnSheet.cornerRadius : 0)
+  }
+
   var bottomBar: some View {
     ZStack {
       BottomToolbar {
         ZStack {
-          Rectangle()
+          backgroundShape
             .fill(colorScheme == .dark
               ? Color(uiColor: .secondarySystemBackground)
               : Color(uiColor: .systemBackground))
-            .ignoresSafeArea()
+            .modifier(IgnoresSafeAreaBesideVerticalToolbar(edges: .all))
           barItems
         }
       }
       .background {
         // Apply shadow in background modifier to fix non-touchable bottom bar items
         // on iPhone 8 Plus, iPad Pro 9.7", and potentially other devices.
-        Rectangle()
+        backgroundShape
           .inset(by: 1)
           .shadow(color: .black.opacity(0.15), radius: 7, y: 2)
       }
@@ -214,3 +227,41 @@ struct BottomBar_Previews: PreviewProvider {
     defaultPreviews
   }
 }
+
+/// Extends the content into the safe areas of `regions` at `edges`, except on the edge where the system shows a
+/// vertical toolbar, such as the closed iPhone Duo's status strip, whose buttons cover what lies under them.
+struct IgnoresSafeAreaBesideVerticalToolbar: ViewModifier {
+  var regions = SafeAreaRegions.all
+  let edges: Edge.Set
+
+  func body(content: Content) -> some View {
+    #if canImport(SwiftUI, _version: 8.0.85)
+      if #available(iOS 27.1, *) {
+        content.modifier(BesideVerticalToolbar(regions: regions, edges: edges))
+      } else {
+        content.ignoresSafeArea(regions, edges: edges)
+      }
+    #else
+      content.ignoresSafeArea(regions, edges: edges)
+    #endif
+  }
+}
+
+#if canImport(SwiftUI, _version: 8.0.85)
+  @available(iOS 27.1, *)
+  private struct BesideVerticalToolbar: ViewModifier {
+    let regions: SafeAreaRegions
+    let edges: Edge.Set
+    @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
+
+    func body(content: Content) -> some View {
+      var edges = edges
+      if toolbarVerticalEdge == .leading {
+        edges.remove(.leading)
+      } else if toolbarVerticalEdge == .trailing {
+        edges.remove(.trailing)
+      }
+      return content.ignoresSafeArea(regions, edges: edges)
+    }
+  }
+#endif

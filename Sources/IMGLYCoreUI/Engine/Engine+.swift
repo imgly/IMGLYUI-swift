@@ -173,10 +173,10 @@ private struct Random: RandomNumberGenerator {
 
     let allPages = index == nil
 
-    if let stack = try? getStack() {
-      try engine.block.set(stack, property: .key(.stackAxis), value: axis)
+    if hasSceneAutoLayout(), let scene = try engine.scene.get() {
+      try engine.scene.setAutoLayout(axis.sceneAutoLayoutDirection)
       if let spacing {
-        try engine.block.set(stack, property: .key(.stackSpacing), value: spacing)
+        try engine.block.set(scene, property: .key(.scenePageSpacing), value: spacing)
       }
     }
 
@@ -188,17 +188,19 @@ private struct Random: RandomNumberGenerator {
     }
   }
 
-  func zoomToPage(_ index: Int, _ insets: EdgeInsets?, zoomModel: ZoomModel) async throws -> Float? {
-    try await updateZoom(with: insets, zoomToPage: true, pageIndex: index, zoomModel: zoomModel)
+  func zoomToPage(_ index: Int, _ insets: EdgeInsets?, zoomModel: ZoomModel) throws -> Float? {
+    try updateZoom(with: insets, zoomToPage: true, pageIndex: index, zoomModel: zoomModel)
   }
 
-  func zoomToBlock(_ block: DesignBlockID, with insets: EdgeInsets?) async throws {
-    try await engine.scene.zoom(
+  func zoomToBlock(_ block: DesignBlockID, with insets: EdgeInsets?) throws {
+    // forceUpdate runs the layout pass, otherwise a block that has not been laid out yet zooms to a stale size.
+    try engine.scene.immediateZoom(
       to: block,
       paddingLeft: Float(insets?.leading ?? 0),
       paddingTop: Float(insets?.top ?? 0),
       paddingRight: Float(insets?.trailing ?? 0),
       paddingBottom: Float(insets?.bottom ?? 0),
+      forceUpdate: true,
     )
   }
 
@@ -241,7 +243,7 @@ private struct Random: RandomNumberGenerator {
     clampOnly: Bool = false,
     pageIndex: Int,
     zoomModel: ZoomModel,
-  ) async throws -> Float? {
+  ) throws -> Float? {
     var updatedDefaultZoomLevel: Float?
 
     var updatedInsets = insets ?? zoomModel.defaultInsets
@@ -267,7 +269,7 @@ private struct Random: RandomNumberGenerator {
     }
 
     // If the zoom level is at 100%, we need to zoom clamp the page.
-    let isDefaultZoomLevel = zoomModel.defaultZoomLevel == zoomLevel
+    let isDefaultZoomLevel = zoomModel.isAtDefaultZoomLevel(zoomLevel)
 
     // Otherwise, we should zoom to the page if either:
     // 1. `zoomToPage` is true AND the edit mode is not text
@@ -292,7 +294,7 @@ private struct Random: RandomNumberGenerator {
                                                          paddingTop: paddingTop,
                                                          paddingRight: paddingRight,
                                                          paddingBottom: paddingBottom)
-      try await zoomToBlock(page, with: updatedInsets)
+      try zoomToBlock(page, with: updatedInsets)
       let zoom = try engine.scene.getZoom()
       updatedDefaultZoomLevel = zoom
     }
@@ -388,6 +390,7 @@ private struct Random: RandomNumberGenerator {
   func duplicate(_ ids: [DesignBlockID]) throws {
     try ids.forEach {
       let duplicate = try engine.block.duplicate($0)
+      try placeAudioCopyAboveTheOriginal(original: $0, copy: duplicate)
 
       let isPage = try engine.block.getType($0) == DesignBlockType.page.rawValue
       if !isPage, try !engine.block.isTransformLocked($0) {
@@ -422,6 +425,17 @@ private struct Random: RandomNumberGenerator {
       }
     }
     try engine.editor.addUndoStep()
+  }
+
+  /// The timeline shows the audio rows in the order of the page children, the first one on top, so a copy of an audio
+  /// clip moves in front of the original to show directly above it. The engine places the copy after the original.
+  /// Audio inside a track stays there: a track holds its clips in one row.
+  private func placeAudioCopyAboveTheOriginal(original: DesignBlockID, copy: DesignBlockID) throws {
+    guard try engine.block.getType(original) == DesignBlockType.audio.rawValue,
+          let parent = try engine.block.getParent(original),
+          try engine.block.getType(parent) == DesignBlockType.page.rawValue,
+          let index = try engine.block.getChildren(parent).firstIndex(of: original) else { return }
+    try engine.block.insertChild(into: parent, child: copy, at: index)
   }
 
   func deleteSelectedElement(delay nanoseconds: UInt64 = .zero) throws {
@@ -528,6 +542,13 @@ private struct Random: RandomNumberGenerator {
     try engine.editor.addUndoStep()
   }
 
+  /// Inserts the page of the page template at `url` at `index` among the pages of the scene.
+  /// The engine adds the one undo step.
+  @discardableResult
+  func addPage(fromTemplate url: URL, at index: Int) async throws -> DesignBlockID {
+    try await engine.scene.insertPageTemplate(from: url, index: index)
+  }
+
   private func getAllSelectedElements(of elementType: DesignBlockType? = nil) throws -> [DesignBlockID] {
     try getAllSelectedElements(of: elementType?.rawValue)
   }
@@ -551,11 +572,18 @@ private struct Random: RandomNumberGenerator {
     return camera
   }
 
-  func getStack() throws -> DesignBlockID {
-    guard let stack = try engine.block.find(byType: .stack).first else {
-      throw Error(errorDescription: "No stack found.")
-    }
-    return stack
+  /// Whether the canvas has given the camera its size. Until its first layout the camera has the engine's 1×1 default.
+  func hasCanvasSize() throws -> Bool {
+    let camera = try getCamera()
+    let width: Float = try engine.block.get(camera, property: .key(.cameraResolutionWidth))
+    let height: Float = try engine.block.get(camera, property: .key(.cameraResolutionHeight))
+    return width > 1 || height > 1
+  }
+
+  /// Whether a scene exists and arranges its pages one after another.
+  func hasSceneAutoLayout() -> Bool {
+    guard (try? engine.scene.get()) != nil else { return false }
+    return (try? engine.scene.getAutoLayout()) != nil
   }
 
   func getPage(_ index: Int) throws -> DesignBlockID {

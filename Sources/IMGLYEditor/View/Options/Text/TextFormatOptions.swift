@@ -58,11 +58,14 @@ struct TextFormatOptions: View {
 
   @ViewBuilder var fontSelection: some View {
     let fontAssetID = interactor.bindFontAssetID(id, fontFileURIProperty: namespacedProperty("fontFileUri"))
+    let sections = { [fontLibrary] in fontLibrary.sections }
 
     NavigationLinkPicker(
       title: .imgly.localized("ly_img_editor_sheet_format_text_label_font"),
-      data: [fontLibrary.assets],
+      data: sections,
       selection: fontAssetID,
+      sectionTitle: FontLibrary.sectionTitle,
+      topRow: interactor.isFontUploadEnabled ? AnyView(FontUploadButton()) : nil,
     ) { asset, isSelected in
       FontLoader(fontURL: asset.result.payload?.typeface?.previewFont?.uri) { fontName in
         Label(asset.labelOrTypefaceName ?? "Unnamed Typeface", systemImage: "checkmark")
@@ -108,17 +111,11 @@ struct TextFormatOptions: View {
         return try (completion?(engine, blocks, didChange) ?? false) || didChange
       }
 
-      if let id,
-         let fonts: [Interactor.Font] = interactor.get(id, getter: { engine, block in
-           (try? engine.block.getTypeface(block))?.fonts ?? []
-         }), !fonts.isEmpty {
-        let sortedFonts = fonts.sorted { $0.weight.rawValue < $1.weight.rawValue }
-        let nonItalicFonts = sortedFonts.filter { $0.style != .italic }
-        let italicFonts = sortedFonts.filter { $0.style == .italic }
-
+      if let id, Self.fontWeightSections(interactor, id).contains(where: { !$0.isEmpty }) {
+        let sections = { [interactor] in Self.fontWeightSections(interactor, id) }
         NavigationLinkPicker(
           title: .imgly.localized("ly_img_editor_sheet_format_text_label_font_weight"),
-          data: [nonItalicFonts, italicFonts],
+          data: sections,
           inlineTitle: false,
           selection: selection,
         ) { asset, isSelected in
@@ -136,12 +133,24 @@ struct TextFormatOptions: View {
     .buttonStyle(.borderless) // or .plain will do the job
   }
 
+  /// The fonts of the block's typeface in the order of their weight: the upright ones, then the italic ones.
+  private static func fontWeightSections(_ interactor: Interactor, _ id: Interactor.BlockID) -> [[Interactor.Font]] {
+    let fonts: [Interactor.Font] = interactor.get(id) { engine, block in
+      (try? engine.block.getTypeface(block))?.fonts ?? []
+    } ?? []
+    let sortedFonts = fonts.sorted { $0.weight.rawValue < $1.weight.rawValue }
+    return [sortedFonts.filter { $0.style != .italic }, sortedFonts.filter { $0.style == .italic }]
+  }
+
   @ViewBuilder var fontSizeSelection: some View {
     // Read the scene's font-size unit so the stepper range and unit match what the engine
     // returns from the unit-aware text/fontSize property.
     let fontUnit: Interactor.FontUnit = (try? interactor.engine?.scene.getFontSizeUnit()) ?? .pt
     // The engine has no maximum font size, so the range is open and a typed size is not cut.
     let fontSizeRange: ClosedRange<Float> = (fontUnit == .px ? 8 : 6) ... .infinity
+    // Auto resizes the frame, so it needs the resize scope, and captions keep a preset frame.
+    let showsAutomaticFontSize = !isCaption && interactor.isAllowed(id, scope: .layerResize)
+    let automaticFontSize = bindAutomaticFontSize()
     Section {
       PropertyStepper<Float>(
         .imgly.localized("ly_img_editor_sheet_format_text_label_font_size"),
@@ -150,9 +159,65 @@ struct TextFormatOptions: View {
         property: namespacedProperty("fontSize"),
         unit: fontUnit == .px ? "px" : "pt",
         decimals: 1,
-        setter: Interactor.Setter.textFontSize(),
+        setter: textFontSizeEndingAutomaticFontSize(),
         getter: Interactor.Getter.textFontSize(),
+        valueLabel: showsAutomaticFontSize && automaticFontSize.wrappedValue
+          ? String(localized: .imgly.localized("ly_img_editor_sheet_format_text_label_font_size_auto"))
+          : nil,
       )
+      if showsAutomaticFontSize {
+        Toggle(isOn: automaticFontSize) {
+          Text(.imgly.localized("ly_img_editor_sheet_format_text_label_font_size_auto"))
+        }
+        .tint(.blue)
+      }
+    }
+  }
+
+  /// Turning Auto on fixes the frame at its current size, so the fit is visible, and lets the size shrink to half
+  /// of the current size. The sizes are in the scene's font unit, the unit of `getTextFontSizes`.
+  private func bindAutomaticFontSize() -> Binding<Bool> {
+    let enabled = namespacedProperty("automaticFontSizeEnabled")
+    let minSize = namespacedProperty("minAutomaticFontSize")
+    let maxSize = namespacedProperty("maxAutomaticFontSize")
+    return interactor.bind(id, default: false) { engine, block in
+      try engine.block.getBool(block, property: enabled.rawValue)
+    } setter: { engine, blocks, value, completion in
+      let changed = try blocks.filter { try engine.block.getBool($0, property: enabled.rawValue) != value }
+      for block in changed {
+        if value {
+          let fontSize = try engine.block.getTextFontSizes(block).first
+            ?? engine.block.getFloat(block, property: namespacedProperty("fontSize").rawValue)
+          try engine.block.setWidth(block, value: engine.block.getFrameWidth(block))
+          try engine.block.setHeight(block, value: engine.block.getFrameHeight(block))
+          try engine.block.setWidthMode(block, mode: .absolute)
+          try engine.block.setHeightMode(block, mode: .absolute)
+          try engine.block.setFloat(block, property: minSize.rawValue, value: (fontSize * 0.5).rounded())
+          try engine.block.setFloat(block, property: maxSize.rawValue, value: fontSize)
+        } else {
+          try engine.block.setHeightMode(block, mode: .auto)
+        }
+        try engine.block.setBool(block, property: enabled.rawValue, value: value)
+      }
+      let didChange = !changed.isEmpty
+      return try (completion?(engine, blocks, didChange) ?? false) || didChange
+    }
+  }
+
+  /// A picked size ends Auto, and the frame grows with the text again. The stepper adds the undo step at the end
+  /// of the edit, so Auto, the frame and the size undo together.
+  private func textFontSizeEndingAutomaticFontSize() -> Interactor.PropertySetter<Float> {
+    let setFontSize = Interactor.Setter.textFontSize()
+    let enabled = namespacedProperty("automaticFontSizeEnabled")
+    return { engine, blocks, propertyBlock, property, value, completion in
+      var endedAutomaticFontSize = false
+      for block in blocks where try engine.block.getBool(block, property: enabled.rawValue) {
+        try engine.block.setHeightMode(block, mode: .auto)
+        try engine.block.setBool(block, property: enabled.rawValue, value: false)
+        endedAutomaticFontSize = true
+      }
+      let didSetFontSize = try setFontSize(engine, blocks, propertyBlock, property, value, completion)
+      return didSetFontSize || endedAutomaticFontSize
     }
   }
 
@@ -252,6 +317,10 @@ struct TextFormatOptions: View {
           try engine.block.setHeightMode($0, mode: .auto)
           try engine.block.setWidthMode($0, mode: .auto)
         }
+        // The engine fits the font size only in a fixed frame, so a frame that grows with its text ends Auto.
+        if value != .fixed {
+          try engine.block.setBool($0, property: namespacedProperty("automaticFontSizeEnabled").rawValue, value: false)
+        }
       }
 
       let didChange = !changed.isEmpty
@@ -333,6 +402,11 @@ struct TextFormatOptions: View {
       )
     }
     .disabled(isTextOnPath)
+    // Hidden for captions: the engine has no caption/hyphens property.
+    if !isCaption {
+      TextHyphenationSection()
+        .disabled(isTextOnPath)
+    }
   }
 
   var listStyleSelection: some View {

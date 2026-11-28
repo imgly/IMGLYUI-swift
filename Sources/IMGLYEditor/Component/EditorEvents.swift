@@ -318,7 +318,8 @@ public extension EditorEvent where Self == EditorEvents.Sheet.Open {
   }
 
   /// Creates an ``EditorEvent`` to open a sheet with any `content`.
-  /// - Attention: `List` or `NavigationView` must be used as `content` for non-floating sheet `style`s.
+  /// - Attention: `List` or `NavigationView` must be used as `content` for non-floating sheet `style`s. In
+  /// ``EditorLayout/sideBySide`` the sheet opens as a system sheet over the editor, not in the trailing column.
   /// - Parameters:
   ///   - style: The style of the sheet.
   ///   - associatedEditMode: The edit mode associated with this sheet. It will be automatically applied.

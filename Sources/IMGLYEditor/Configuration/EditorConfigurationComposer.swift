@@ -39,6 +39,9 @@ final class EditorConfigurationComposer {
   /// The zoom padding to use.
   var zoomPadding: CGFloat?
 
+  /// The layout to use.
+  var layout: EditorLayout?
+
   // MARK: - Component Configuration Methods
 
   /// Configures the dock.
@@ -254,6 +257,7 @@ final class EditorConfigurationComposer {
     // Other
     env.colorPalette = colorPalette
     env.zoomPadding = zoomPadding
+    env.layout = layout
 
     return env
   }

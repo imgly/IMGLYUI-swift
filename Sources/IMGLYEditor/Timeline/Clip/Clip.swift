@@ -88,10 +88,13 @@ final class Clip: Identifiable, Hashable, ObservableObject {
   /// Whether the clip can be selected
   @Published var allowsSelecting: Bool = true
 
+  /// Whether a drag can move the clip to another time or track, from its `layer/move` scope.
+  @Published var allowsMoving: Bool = true
+
   /// Whether the clip's position is locked — i.e. it stays put when sibling drags or
   /// trims would otherwise cascade through it. The cascade and trim-cap code paths
   /// gate on this property; everything else (lock icon, gesture gates, opacity) keys
-  /// off ``allowsSelecting``.
+  /// off ``allowsSelecting``, and the move drag also off ``allowsMoving``.
   ///
   /// Always `false` for now — there's no engine scope that means "position locked"
   /// today. Web doesn't model this either: an unselectable clip can still be moved
@@ -146,6 +149,9 @@ final class Clip: Identifiable, Hashable, ObservableObject {
   /// A positive time offset as `CMTime` that is trimmed from the *start* of the clip.
   @Published var trimOffset: CMTime = .init(seconds: 0)
 
+  /// The length of the media that the trim plays, in timeline time, or `nil` while it is unknown.
+  var trimLength: CMTime?
+
   /// The trimmed or looped duration in the timeline as `CMTime`
   @Published var duration: CMTime?
 
@@ -178,6 +184,10 @@ final class Clip: Identifiable, Hashable, ObservableObject {
   /// Whether the clip has looping enabled.
   @Published var isLooping: Bool = false
 
+  /// Whether the clip plays its trimmed range from the end to the start. Its left edge then shows the trim end, and
+  /// its right edge the trim start.
+  @Published var isReversed: Bool = false
+
   /// Whether the clip has any animation applied (in, loop, or out).
   @Published var hasAnimation: Bool = false
 
@@ -187,6 +197,53 @@ final class Clip: Identifiable, Hashable, ObservableObject {
     guard let footageDuration else { return nil }
     guard playbackSpeed > 0 else { return footageDuration }
     return CMTime(seconds: footageDuration.seconds / Double(playbackSpeed))
+  }
+
+  /// The footage that the trim hides beyond the left and the right edge of the clip, in timeline seconds. A clip
+  /// without loaded footage hides none after its trim end.
+  /// - Parameter trimLength: The length of the trimmed range in timeline seconds.
+  func footageBeyondEdges(trimLength: CMTime) -> (left: CMTime, right: CMTime) {
+    let beforeTrimStart = trimOffset
+    let afterTrimEnd = (effectiveFootageDuration ?? .zero) - trimOffset - trimLength
+    return isReversed ? (afterTrimEnd, beforeTrimStart) : (beforeTrimStart, afterTrimEnd)
+  }
+
+  /// The trim offset after the trim handles move the left edge by `leftDelta` and the right edge by `rightDelta`, in
+  /// timeline seconds. The duration sets the trim length. A reversed clip shows its trim start at the right edge, so
+  /// only that edge moves its trim offset.
+  func trimOffset(movingLeftEdgeBy leftDelta: CMTime, rightEdgeBy rightDelta: CMTime) -> CMTime {
+    isReversed ? trimOffset - rightDelta : trimOffset + leftDelta
+  }
+
+  /// The furthest the leading trim handle moves left, as a negative time. Outside the background track, the start of
+  /// the timeline stops every clip. A clip that shows its footage once also stops at its first frame.
+  var maxLeadingTrimDelta: CMTime {
+    let timelineStart = isInBackgroundTrack ? CMTime.negativeInfinity : timeOffset.imgly.makeNegative()
+    guard effectiveFootageDuration != nil, !isLooping else { return timelineStart }
+    return max(footageBeforeLeftEdge.imgly.makeNegative(), timelineStart)
+  }
+
+  /// The length of one pass of a looping clip that repeats its trim, or `nil` when the clip plays its media once. A
+  /// pass is the trim length, up to the media end after the trim offset.
+  var loopPassDuration: CMTime? {
+    guard isLooping, let trimLength, let footage = effectiveFootageDuration, let duration else { return nil }
+    let pass = min(trimLength, footage - trimOffset)
+    return pass > .zero && pass < duration ? pass : nil
+  }
+
+  /// The time that the trim preview seeks for an edge at `edge` after the rendered start of the clip, when the leading
+  /// handle moved the start by `startDelta`. The rendered start lies `transitionTrimLead` after the clip's time 0. A
+  /// looping clip keeps its trim, so its preview seeks the time of the clip. Another clip previews its whole footage,
+  /// so it seeks the footage time after the moved trim offset.
+  func trimPreviewTime(startDelta: CMTime, edge: CMTime) -> CMTime {
+    let time = transitionTrimLead + edge
+    return isLooping ? time : footageBeforeLeftEdge + startDelta + time
+  }
+
+  /// The footage that the trim hides beyond the left edge: the trim offset, or the footage after the trim end of a
+  /// reversed clip, whose preview copy plays the whole footage in the clip's direction.
+  private var footageBeforeLeftEdge: CMTime {
+    footageBeyondEdges(trimLength: trimLength ?? .zero).left
   }
 
   init(id: DesignBlockID) {

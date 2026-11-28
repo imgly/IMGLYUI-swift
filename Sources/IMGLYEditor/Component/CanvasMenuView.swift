@@ -87,6 +87,9 @@ struct CanvasMenuView: View {
     }
     .frame(height: height)
     .labelStyle(.imgly.canvasMenu(.iconOnly))
+    // The inspector bar repeats Duplicate and Delete, so the menu names its group.
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(Text(.imgly.localized("ly_img_editor_canvas_menu_accessibility_label")))
     .background(
       RoundedRectangle(cornerRadius: 8).fill(.bar)
         .shadow(color: .black.opacity(0.2), radius: 10),

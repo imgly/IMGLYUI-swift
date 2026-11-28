@@ -6,7 +6,11 @@ struct CropOptions: View {
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
 
-  @State var minScaleRatio: Float = 1
+  private var minScaleRatio: Float {
+    get { interactor.cropMinScaleRatio ?? 1 }
+    nonmutating set { interactor.cropMinScaleRatio = newValue }
+  }
+
   @State var isStraighteningOrRotating = false
 
   let sources: [String]
@@ -83,7 +87,10 @@ struct CropOptions: View {
     .clipShape(RoundedRectangle(cornerRadius: 13))
     .padding(.horizontal, 16)
     .onAppear {
-      minScaleRatio = cropScaleRatio.wrappedValue
+      // `nil` only after the crop sheet opened, so a view that appears again keeps the minimum.
+      if interactor.cropMinScaleRatio == nil {
+        minScaleRatio = cropScaleRatio.wrappedValue
+      }
     }
     .onChange(of: cropScaleRatio.wrappedValue) { newValue in
       guard !isStraighteningOrRotating else {
@@ -106,7 +113,7 @@ struct CropOptions: View {
         mode: transformMode)
       }
     }
-    .background(Color(.systemGroupedBackground))
+    .imgly.sheetBackground()
   }
 
   private var effectiveSources: [String] {

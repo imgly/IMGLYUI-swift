@@ -6,6 +6,8 @@ struct CanvasAction<Action: View>: ViewModifier {
   let anchor: UnitPoint
   let topSafeAreaInset: CGFloat
   let bottomSafeAreaInset: CGFloat
+  /// The width that the trailing column and the safe area beside it cover on the trailing side of the canvas.
+  let trailingInset: CGFloat
   let isVisible: Bool
 
   @ViewBuilder let action: Action
@@ -80,8 +82,11 @@ struct CanvasAction<Action: View>: ViewModifier {
       }
     }
 
-    // Adjust x to stay within the screen's left and right edges
-    x = max(min(x, screenSize.width - edgePadding - actionViewSize.width / 2), edgePadding + actionViewSize.width / 2)
+    // Adjust x to stay within the screen's edges and out of the trailing column. `position` measures x from the
+    // leading edge, so the column lies at the far end in both layout directions.
+    let minX = edgePadding + actionViewSize.width / 2
+    let maxX = screenSize.width - trailingInset - edgePadding - actionViewSize.width / 2
+    x = max(min(x, maxX), minX)
     return CGPoint(x: x, y: y)
   }
 

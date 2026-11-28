@@ -25,5 +25,6 @@ struct SelectableItem<Content: View>: View {
         .accessibilityHidden(true)
     }
     .accessibilityLabel(title)
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }

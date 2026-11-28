@@ -18,8 +18,9 @@ struct ClipSpeedOptions: View {
     let isOverAudioCutoff = viewModel.isOverAudioCutoff(for: state)
 
     ZStack(alignment: .bottom) {
-      VStack(spacing: 16) {
-        VStack(spacing: 0) {
+      // A `List`, so the system draws the rows: grouped on the legacy design and in the glass of the iOS 26 design.
+      List {
+        Section {
           ClipSpeedRow(
             title: .imgly.localized("ly_img_editor_sheet_clip_speed_speed_label"),
             value: viewModel.speedBinding,
@@ -36,8 +37,6 @@ struct ClipSpeedOptions: View {
             },
           )
 
-          Divider()
-
           ClipSpeedRow(
             title: .imgly.localized("ly_img_editor_sheet_clip_speed_duration_label"),
             value: viewModel.durationBinding,
@@ -53,10 +52,23 @@ struct ClipSpeedOptions: View {
               }
             },
           )
+
+          if let reversePlaybackBlock = state.reversePlaybackBlock {
+            PropertyToggle(
+              label: .imgly.localized("ly_img_editor_sheet_clip_speed_reverse_label"),
+              property: .key(.playbackReversed),
+              selection: reversePlaybackBlock,
+              defaultValue: false,
+            )
+            .disabled(!state.isEnabled)
+          }
+        } header: {
+          // Replaces the default top margin of a `List`, which pushes the last row out of the detent.
+          Color.clear.frame(height: 8)
         }
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .compactRowInsets()
       }
+      .environment(\.defaultMinListHeaderHeight, 0)
       if viewModel.showNoAudioToast {
         ToastView(
           message: .imgly.localized("ly_img_editor_notification_speed_no_audio_at_speed"),
@@ -68,14 +80,6 @@ struct ClipSpeedOptions: View {
         .zIndex(1)
       }
     }
-    .padding(.top, 8)
-    .padding(.horizontal, 16)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .background(
-      Color(.systemGroupedBackground)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: resignKeyboard),
-    )
     .animation(.easeInOut(duration: 0.2), value: viewModel.showNoAudioToast)
     .onAppear {
       viewModel.updateSelection(id)
@@ -87,10 +91,16 @@ struct ClipSpeedOptions: View {
       viewModel.handleAudioCutoffChange(isOver: isOver)
     }
   }
+}
 
-  /// ``NumberStepperField`` keeps its focus state private, so resign the first
-  /// responder to dismiss whichever field is focused.
-  private func resignKeyboard() {
-    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+private extension View {
+  /// Drops the vertical padding of a row around the stepper, so the rows fit the detent.
+  @ViewBuilder func compactRowInsets() -> some View {
+    if #available(iOS 26.0, *) {
+      listRowInsets(.vertical, 0)
+    } else {
+      // Before iOS 26 the insets are set whole, so the sides repeat the 16 pt of an inset grouped row.
+      listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+    }
   }
 }

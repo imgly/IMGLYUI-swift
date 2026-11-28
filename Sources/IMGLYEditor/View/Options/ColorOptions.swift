@@ -95,28 +95,21 @@ struct ColorOptions: View {
         Spacer()
       }
 
-      // The well draws the canvas color, and a pick still writes through `color`.
-      let wellColor = Binding<CGColor> {
-        displayColor(color.wrappedValue)
-      } set: {
-        color.wrappedValue = $0
+      ColorWell(color: displayColor(color.wrappedValue), isPresented: $showColorPicker) {
+        EmptyView()
       }
-      ColorPicker("Color Picker", selection: wellColor)
-        .labelsHidden()
-        .onTapGesture {
-          // Override normal tap and show custom color picker instead.
-          showColorPicker = true
+      .labelsHidden()
+      .accessibilityLabel(Text(.imgly.localized("ly_img_editor_sheet_color_picker_title")))
+      .imgly.colorPicker(title, isPresented: $showColorPicker, selection: color) { started in
+        if !started {
+          addUndoStep()
         }
-        .imgly.colorPicker(title, isPresented: $showColorPicker, selection: color) { started in
-          if !started {
-            addUndoStep()
-          }
+      }
+      .onChange(of: showColorPicker) { newValue in
+        if newValue {
+          colorsWithUndo.wrappedValue = colors
         }
-        .onChange(of: showColorPicker) { newValue in
-          if newValue {
-            colorsWithUndo.wrappedValue = colors
-          }
-        }
+      }
     }
   }
 }

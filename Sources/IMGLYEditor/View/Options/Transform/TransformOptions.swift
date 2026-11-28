@@ -56,7 +56,7 @@ struct TransformOptions<Item: View>: View {
       categorySelection
         .padding(.bottom, 16)
     }
-    .background(Color(.systemGroupedBackground))
+    .imgly.sheetBackground()
     .task {
       viewModel.loadGroups()
     }
@@ -108,6 +108,7 @@ struct TransformOptions<Item: View>: View {
               .frame(width: 20)
           }
         }
+        .modifier(EndsAtVerticalToolbar())
       }
     }
   }
