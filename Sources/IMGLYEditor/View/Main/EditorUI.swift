@@ -99,8 +99,7 @@ import SwiftUI
     }
     .onChange(of: interactor.isPagesMode) { newValue in
       if !newValue {
-        // Force zoom to page when the page overview is closed to be sure that the right page is always shown.
-        updateZoom(for: .pageChanged)
+        updateZoom(for: .pageOverviewClosed)
       }
     }
     .onChange(of: interactor.textCursorPosition) { newValue in

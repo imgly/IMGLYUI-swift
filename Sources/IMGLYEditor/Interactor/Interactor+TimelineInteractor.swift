@@ -9,6 +9,7 @@ extension Interactor: TimelineInteractor {
   /// Rebuilds transition-derived clip geometry after a committed history change.
   /// Transition blocks do not emit an owning-clip update event.
   func refreshTimelineAfterHistoryChange() {
+    guard isCurrentPageAPage() else { return }
     refreshTimeline()
     updateDurations()
   }
@@ -25,11 +26,11 @@ extension Interactor: TimelineInteractor {
   func configureTimeline() throws {
     guard let engine else { return }
 
-    guard let page = try engine.scene.getCurrentPage() else {
+    guard try engine.scene.getCurrentPage() != nil else {
       throw Error(errorDescription: "Page missing")
     }
 
-    timelineProperties.currentPage = page
+    timelineProperties.engine = engine
 
     timelineProperties.thumbnailsManager.interactor = self
     timelineProperties.timeline = TimelineState(interactor: self, configuration: timelineProperties.configuration)
@@ -76,6 +77,13 @@ extension Interactor: TimelineInteractor {
     }
   }
 
+  /// Whether the saved page still names a page. After the host app loads another scene, it can name no block or
+  /// another block. The timeline then skips its update, so it shows no alert and destroys no block.
+  private func isCurrentPageAPage() -> Bool {
+    guard let engine, let page = timelineProperties.currentPage, engine.block.isValid(page) else { return false }
+    return (try? engine.block.getType(page)) == DesignBlockType.page.rawValue
+  }
+
   /// Cleans up empty tracks to prevent clutter in the timeline.
   private func cleanUpEmptyTracks() {
     guard let engine,
@@ -103,7 +111,8 @@ extension Interactor: TimelineInteractor {
   func updateTimeline(_ events: [BlockEvent]) {
     guard let engine,
           !timelineProperties.isScrubbing,
-          let page = timelineProperties.currentPage else { return }
+          let page = timelineProperties.currentPage,
+          isCurrentPageAPage() else { return }
 
     cleanUpEmptyTracks()
 

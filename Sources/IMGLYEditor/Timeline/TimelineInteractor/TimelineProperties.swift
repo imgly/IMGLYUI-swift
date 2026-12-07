@@ -26,7 +26,14 @@ class TimelineProperties: ObservableObject {
   /// Timeline appearance and behavior settings.
   let configuration = TimelineConfiguration()
 
-  var currentPage: DesignBlockID?
+  /// The engine of the timeline. It is nil until the timeline is configured, so the timeline has no page before that.
+  weak var engine: Engine?
+
+  /// The page that the timeline shows and plays: the engine's current page. A stored ID names no page, or another
+  /// block, once the page is deleted or the app loads another scene, so it is looked up on each read.
+  var currentPage: DesignBlockID? {
+    try? engine?.scene.getCurrentPage()
+  }
 
   /// The background track contains the main video and image blocks.
   var backgroundTrack: DesignBlockID?

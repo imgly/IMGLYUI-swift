@@ -345,7 +345,9 @@ import SwiftUI
     self.assetLibrary = assetLibrary
   }
 
-  init(config: EngineConfiguration, assetLibrary: any AssetLibrary, sheet: SheetState?) {
+  /// - Parameter engine: An engine with its scene, for a test that loads none.
+  init(config: EngineConfiguration, assetLibrary: any AssetLibrary, sheet: SheetState?, engine: Engine? = nil) {
+    _engine = engine
     self.config = config
     self.assetLibrary = assetLibrary
     if let sheet {
@@ -486,6 +488,27 @@ extension Interactor {
 
   func canBringBackward(_ id: BlockID?) -> Bool {
     block(id, engine?.block.canBringBackward) ?? false
+  }
+
+  /// Whether the page overview's Move Up or Move Down applies to `page`.
+  func canMovePage(_ page: BlockID?, _ mode: SheetMode) -> Bool {
+    switch mode {
+    case .moveUp:
+      canMovePage(page, by: -1)
+    case .moveDown:
+      canMovePage(page, by: 1)
+    default:
+      true
+    }
+  }
+
+  /// Whether the page overview can swap `page` with the page `offset` places away.
+  /// A page with a locked transform neither moves nor is passed by one.
+  private func canMovePage(_ page: BlockID?, by offset: Int) -> Bool {
+    guard let page, let engine, let pages = try? engine.getSortedPages(),
+          let index = pages.firstIndex(of: page), pages.indices.contains(index + offset)
+    else { return false }
+    return [page, pages[index + offset]].allSatisfy { (try? engine.block.isTransformLocked($0)) == false }
   }
 
   func supportsFill(_ id: BlockID?) -> Bool {
@@ -1081,7 +1104,7 @@ extension Interactor {
   func isAllowed(_ id: BlockID?, _ mode: SheetMode) -> Bool {
     switch mode {
     case .resize:
-      true
+      (try? engine?.canResizeAllPages()) ?? false
     case .delete:
       isAllowed(id, Action.delete)
     case .duplicate:
@@ -1866,7 +1889,9 @@ extension Interactor {
       zoomModel.canvasHeight = zoom.canvasHeight
     }
     switch event {
-    case .pageSizeChanged:
+    case .pageSizeChanged, .pageOverviewClosed:
+      // Closing the overview zooms always: after deleting trailing pages the engine's current page index can equal
+      // `page` while the camera still shows the deleted pages' slot, so the `.pageChanged` check would not zoom.
       updateZoom(with: zoom.insets, canvasHeight: zoom.canvasHeight, zoomToPage: true)
     case .canvasGeometryChanged:
       zoomModel.defaultInsets = zoom.insets ?? EdgeInsets()
@@ -2551,13 +2576,10 @@ extension Interactor {
       if isSelectionSplittable != splittable {
         isSelectionSplittable = splittable
       }
-      do {
-        let isLoopingPlaybackEnabled = try engine.block.isLooping(currentPage)
-        if self.isLoopingPlaybackEnabled != isLoopingPlaybackEnabled {
-          self.isLoopingPlaybackEnabled = isLoopingPlaybackEnabled
-        }
-      } catch {
-        handleError(error)
+      // The saved page can be stale, for the reason at `isCurrentPageAPage()`.
+      if let isLoopingPlaybackEnabled = try? engine.block.isLooping(currentPage),
+         self.isLoopingPlaybackEnabled != isLoopingPlaybackEnabled {
+        self.isLoopingPlaybackEnabled = isLoopingPlaybackEnabled
       }
     }
   }
@@ -2841,7 +2863,10 @@ extension Interactor {
     guard !isCreating, oldValue != selection else {
       return
     }
-    if selection?.blocks.isEmpty ?? true, !isPreviewMode {
+    // Redo of a page deletion clears the selection before `historyChanged()` moves `page` off the deleted page, so a
+    // clamp on that stale index would throw "Invalid page index".
+    if selection?.blocks.isEmpty ?? true, !isPreviewMode,
+       (try? engine?.getSortedPages().count).map({ page < $0 }) ?? true {
       updateZoom(clampOnly: true)
     }
 
@@ -3103,5 +3128,13 @@ extension PageOverviewState {
 extension Interactor: VideoDurationConstraintsProviding {
   var videoDurationConstraints: VideoDurationConstraints {
     timelineProperties.videoDurationConstraints
+  }
+}
+
+@MainActor
+extension Engine {
+  /// The page overview resizes all pages at once, and the engine refuses that when any page is transform-locked.
+  func canResizeAllPages() throws -> Bool {
+    try getSortedPages().allSatisfy { try !block.isTransformLocked($0) }
   }
 }

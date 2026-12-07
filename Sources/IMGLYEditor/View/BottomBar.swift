@@ -35,13 +35,13 @@ struct BottomBar: View {
     switch mode {
     case .moveUp:
       if content == .pageOverview {
-        interactor.canBringBackward(interactor.pageOverview.currentPage)
+        interactor.canMovePage(interactor.pageOverview.currentPage, .moveUp)
       } else {
         interactor.canBringForward(id)
       }
     case .moveDown:
       if content == .pageOverview {
-        interactor.canBringForward(interactor.pageOverview.currentPage)
+        interactor.canMovePage(interactor.pageOverview.currentPage, .moveDown)
       } else {
         interactor.canBringBackward(id)
       }
