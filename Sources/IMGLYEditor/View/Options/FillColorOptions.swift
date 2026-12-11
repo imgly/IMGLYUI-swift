@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct FillColorOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
 
@@ -15,8 +17,8 @@ struct FillColorOptions: View {
         data: ColorFillType.offered,
         selection: $fillType,
       )
-      // Text and captions support only a solid fill — no gradient (captions also sync only the solid color).
-      .disabled(interactor.sheet.content == .text || interactor.sheet.content == .caption)
+      // Captions sync only the solid color across the track, so they keep a solid fill.
+      .disabled(interactor.sheet.content == .caption)
       .accessibilityLabel("Fill Type")
 
       if interactor.isGradientFill(id), fillType?.isGradient == true {
@@ -49,13 +51,13 @@ struct FillColorOptions: View {
     do {
       // A caption's visible colour is a run colour (like text), not `fill/solid/color`, so read it via the
       // text-colour API. Captions use the whole-block range: the engine only registers the caption-track
-      // colour sync for a whole-block `setTextColor` (from<0 && to<0). Text uses its selected range.
+      // colour sync for a whole-block `setTextColor` (from<0 && to<0). Text uses `textStyleTarget`.
       let type = try engine.block.getType(id)
       let isCaption = type == Interactor.BlockType.caption.rawValue
       if type == Interactor.BlockType.text.rawValue || isCaption {
-        let range = isCaption ? nil : try engine.block.effectiveTextRange(id)
+        let (target, range) = try engine.block.textStyleTarget(id)
         var distinct: [Interactor.Color] = []
-        for color in try engine.block.getTextColors(id, in: range) where !distinct.contains(color) {
+        for color in try engine.block.getTextColors(target, in: range) where !distinct.contains(color) {
           distinct.append(color)
         }
         let cgColors = distinct.compactMap(\.cgColor)
@@ -81,17 +83,19 @@ struct FillColorOptions: View {
         let isCaption = blockType == Interactor.BlockType.caption.rawValue
         if blockType == Interactor.BlockType.text.rawValue || isCaption {
           // Whole-block range for captions: the engine only registers the caption-track colour sync for a
-          // whole-block `setTextColor` (from<0 && to<0). Text uses its selected range.
-          let range = isCaption ? nil : try engine.block.effectiveTextRange($0)
-          let originalColors = try engine.block.getTextColors($0, in: range)
-          let isUnchanged = !originalColors.isEmpty && originalColors.allSatisfy { $0 == color }
-          if !isUnchanged {
+          // whole-block `setTextColor` (from<0 && to<0). Text uses `textStyleTarget`.
+          let (target, range) = try engine.block.textStyleTarget($0)
+          let originalColors = try engine.block.getTextColors(target, in: range)
+          let keepsColors = !originalColors.isEmpty && originalColors.allSatisfy {
+            isUnchanged($0, color: color, cgColor: newColor)
+          }
+          if !keepsColors {
             didChange = true
-            try engine.block.setTextColor($0, color: color, in: range)
+            try engine.block.setTextColor(target, color: color, in: range)
           }
         } else {
           let originalColor: Interactor.Color = try engine.block.get($0, property: property)
-          if originalColor != color {
+          if !isUnchanged(originalColor, color: color, cgColor: newColor) {
             didChange = true
             try engine.block.set($0, property: property, value: newColor)
           }
@@ -100,6 +104,12 @@ struct FillColorOptions: View {
     }
     return try (completion?(engine, blocks, didChange) ?? false) || didChange
   }
+}
+
+/// The picker writes back the `CGColor` that it read when it opens. `Color(cgColor:)` reads a Gray `CGColor` as RGB,
+/// so a color whose `cgColor` is the written value is unchanged too.
+func isUnchanged(_ original: Interactor.Color, color: Interactor.Color, cgColor: CGColor) -> Bool {
+  original == color || original.cgColor == cgColor
 }
 
 /// The colors of a gradient, and the angle of a linear or conical one: the fill of the selected block, or with
@@ -181,7 +191,7 @@ extension GradientOptions {
         guard colorStops.indices.contains(position.rawValue) else { return }
 
         let original = colorStops[position.rawValue]
-        if original.color != color {
+        if !isUnchanged(original.color, color: color, cgColor: value) {
           didChange = true
           let modified = GradientColorStop(color: color, stop: original.stop)
           colorStops[position.rawValue] = modified

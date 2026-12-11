@@ -4,6 +4,8 @@
 import SwiftUI
 
 struct KeyboardToolbar: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
 
@@ -88,6 +90,7 @@ struct KeyboardToolbar: View {
         ListStyleMenu(blockID: id)
         ScriptStyleMenu(blockID: id)
         SoftHyphenButton(blockID: id)
+        HighlightButton(blockID: id)
       }
       .padding(.horizontal, 8)
     }
@@ -154,16 +157,16 @@ private struct IslandChrome: ViewModifier {
 // MARK: - Color swatch
 
 private struct TextColorSwatch: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
 
   let blockID: Interactor.BlockID?
 
   var body: some View {
     Button {
-      // Suspend the soft keyboard so it resigns while text-edit mode stays alive. Reset on sheet close.
-      try? interactor.engine?.editor.setSettingBool("softwareKeyboardSuspended", value: true)
       // Small detent — the fill-only sheet is just a type picker and one colour row.
-      interactor.send(.openSheet(type: .fillStroke(style: .only(detent: .imgly.small), fillOnly: true)))
+      interactor.openSheetOverKeyboard(.fillStroke(style: .only(detent: .imgly.small), fillOnly: true))
     } label: {
       FillColorImage(isEnabled: true, colors: .constant(colors), multiColorStyle: .stripes)
         .font(.title3)
@@ -184,9 +187,42 @@ private struct TextColorSwatch: View {
   }
 }
 
+private extension Interactor {
+  /// Opens `sheet` with the soft keyboard suspended, so the keyboard resigns while text edit mode stays alive. The
+  /// keyboard comes back when the sheet closes.
+  func openSheetOverKeyboard(_ sheet: SheetType) {
+    try? engine?.editor.setSettingBool("softwareKeyboardSuspended", value: true)
+    send(.openSheet(type: sheet))
+  }
+}
+
+// MARK: - Highlight
+
+private struct HighlightButton: View {
+  @EnvironmentObject private var interactor: Interactor
+
+  let blockID: Interactor.BlockID?
+
+  var body: some View {
+    // A caption writes without a range, which in text editing means the selection. The engine then copies that
+    // highlight onto the whole text of the other captions, so a caption gets no button.
+    if let blockID, interactor.sheetContent(blockID) != .caption, interactor.isAllowed(blockID, scope: .fillChange) {
+      Button {
+        interactor.openSheetOverKeyboard(.textHighlight())
+      } label: {
+        TextHighlightIcon(id: blockID)
+      }
+      .modifier(FormattingButtonStyle())
+      .accessibilityLabel(Text(.imgly.localized("ly_img_editor_edit_text_button_highlight")))
+    }
+  }
+}
+
 // MARK: - Bold / Italic toggles
 
 private struct BoldToggle: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
 
   let blockID: Interactor.BlockID?
@@ -198,6 +234,8 @@ private struct BoldToggle: View {
 }
 
 private struct ItalicToggle: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
 
   let blockID: Interactor.BlockID?
@@ -211,6 +249,8 @@ private struct ItalicToggle: View {
 // MARK: - Underline / Strikethrough toggles
 
 private struct UnderlineToggle: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
 
   let blockID: Interactor.BlockID?
@@ -222,6 +262,8 @@ private struct UnderlineToggle: View {
 }
 
 private struct StrikethroughToggle: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
 
   let blockID: Interactor.BlockID?
@@ -235,6 +277,8 @@ private struct StrikethroughToggle: View {
 // MARK: - Letter case menu
 
 private struct LetterCaseMenu: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
 
   let blockID: Interactor.BlockID?
@@ -287,19 +331,21 @@ private struct LetterCaseMenu: View {
 // MARK: - List style menu
 
 private struct ListStyleMenu: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
 
   let blockID: Interactor.BlockID?
 
-  private var isTextOnPath: Bool {
-    interactor.isTextOnPath(blockID)
+  private var hasPathLayout: Bool {
+    interactor.isTextOnPath(blockID) || interactor.hasTextArtwork(blockID)
   }
 
   var body: some View {
     let selection = interactor.bindListStyle(blockID)
     let active = selection.wrappedValue.map { $0 != IMGLYEngine.ListStyle.none } ?? false
     let restingStyle: IMGLYEngine.ListStyle = selection.wrappedValue == .ordered ? .ordered : .unordered
-    let triggerColor: SwiftUI.Color = if isTextOnPath {
+    let triggerColor: SwiftUI.Color = if hasPathLayout {
       .secondary
     } else if active {
       .accentColor
@@ -333,13 +379,15 @@ private struct ListStyleMenu: View {
       restingStyle.icon
         .foregroundColor(triggerColor)
     }
-    .disabled(isTextOnPath)
+    .disabled(hasPathLayout)
   }
 }
 
 // MARK: - Script style menu
 
 private struct ScriptStyleMenu: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
 
   let blockID: Interactor.BlockID?

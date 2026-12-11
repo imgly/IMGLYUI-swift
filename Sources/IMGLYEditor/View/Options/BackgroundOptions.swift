@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct BackgroundOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
   @Binding var isEnabled: Bool
@@ -22,8 +24,16 @@ struct BackgroundOptions: View {
     (try? interactor.engine?.scene.getDesignUnit()) ?? .px
   }
 
+  /// The background of text on a path surrounds its glyphs, not the frame. So the frame bounds neither its padding nor
+  /// its corner radius there, and the engine draws at most full rounding.
+  private var isOnPath: Bool {
+    guard let id, let engine = interactor.engine else { return false }
+    return (try? engine.block.getTextOnPath(id)) != nil
+  }
+
   private var maxVerticalPadding: Float {
     guard let id, let engine = interactor.engine else { return Defaults.fallbackSize }
+    guard !isOnPath else { return .infinity }
 
     let currentTop: Float = (try? engine.block.get(id, property: .key(.backgroundColorPaddingTop))) ?? 0
     let currentBottom: Float = (try? engine.block.get(id, property: .key(.backgroundColorPaddingBottom))) ?? 0
@@ -34,6 +44,7 @@ struct BackgroundOptions: View {
 
   private var maxHorizontalPadding: Float {
     guard let id, let engine = interactor.engine else { return Defaults.fallbackSize }
+    guard !isOnPath else { return .infinity }
 
     let currentLeft: Float = (try? engine.block.get(id, property: .key(.backgroundColorPaddingLeft))) ?? 0
     let currentRight: Float = (try? engine.block.get(id, property: .key(.backgroundColorPaddingRight))) ?? 0
@@ -44,6 +55,7 @@ struct BackgroundOptions: View {
 
   private var maxCornerRadius: Float {
     guard let id, let engine = interactor.engine else { return Defaults.fallbackRadius }
+    guard !isOnPath else { return .infinity }
 
     let currentRadius: Float = (try? engine.block.get(id, property: .key(.backgroundColorCornerRadius))) ?? 0
     let width: Float = (try? Float(engine.block.getFrameWidth(id))) ?? Defaults.fallbackSize
@@ -170,6 +182,8 @@ private let backgroundHorizontalPaddingSetter: Interactor
 // MARK: - Background Color Options
 
 struct BackgroundColorOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
 

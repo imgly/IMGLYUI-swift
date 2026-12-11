@@ -3,6 +3,8 @@ import IMGLYEngine
 import SwiftUI
 
 struct PropertyEnumPicker: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   let label: LocalizedStringResource
   let options: [EffectProperty.EnumOption]
   let property: Property

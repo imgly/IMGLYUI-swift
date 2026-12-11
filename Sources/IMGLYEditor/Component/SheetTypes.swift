@@ -140,6 +140,11 @@ public extension SheetTypes {
     public let style: SheetStyle
   }
 
+  /// A sheet that is used to control the highlight color of text.
+  struct TextHighlight: SheetType {
+    public let style: SheetStyle
+  }
+
   /// A sheet that is used to configure animations on design blocks.
   struct Animation: SheetType {
     public let style: SheetStyle
@@ -403,6 +408,16 @@ public extension SheetType where Self == SheetTypes.TextBackground {
   /// - Parameter style: The style of the sheet. By default, the ``SheetStyle/only(isFloating:detent:)`` style is used.
   /// - Returns: The created ``SheetTypes/TextBackground`` sheet
   static func textBackground(style: SheetStyle = .only(detent: .imgly.medium)) -> Self {
+    Self(style: style)
+  }
+}
+
+public extension SheetType where Self == SheetTypes.TextHighlight {
+  /// Creates a ``SheetType`` that is used to control the highlight color of text. The sheet changes the whole text of
+  /// the selected text or caption block. While a text block is edited, it changes only the selected characters, if any.
+  /// - Parameter style: The style of the sheet. By default, the ``SheetStyle/only(isFloating:detent:)`` style is used.
+  /// - Returns: The created ``SheetTypes/TextHighlight`` sheet type.
+  static func textHighlight(style: SheetStyle = .only(detent: .imgly.tiny)) -> Self {
     Self(style: style)
   }
 }

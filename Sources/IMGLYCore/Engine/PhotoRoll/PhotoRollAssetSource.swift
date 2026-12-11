@@ -104,7 +104,7 @@ extension PhotoRollAssetSource: AssetSource {
 
   public func apply(asset: AssetResult) async throws -> NSNumber? {
     let updatedAsset = try await assetService.applyAsset(asset)
-    guard let id = try await engine?.asset.defaultApplyAsset(assetResult: updatedAsset) else {
+    guard let id = try await Self.defaultApply(updatedAsset, engine: engine) else {
       return nil
     }
     return .init(value: id)
@@ -112,7 +112,20 @@ extension PhotoRollAssetSource: AssetSource {
 
   public func applyToBlock(asset: AssetResult, block: DesignBlockID) async throws {
     let updatedAsset = try await assetService.applyAsset(asset)
-    try await engine?.asset.defaultApplyAssetToBlock(assetResult: updatedAsset, block: block)
+    try await Self.defaultApply(updatedAsset, to: block, engine: engine)
+  }
+
+  // The engine calls these requirements off the main actor, and its API objects stay on the main actor.
+  @MainActor private static func defaultApply(_ asset: AssetResult, engine: Engine?) async throws -> DesignBlockID? {
+    try await engine?.asset.defaultApplyAsset(assetResult: asset)
+  }
+
+  @MainActor private static func defaultApply(
+    _ asset: AssetResult,
+    to block: DesignBlockID,
+    engine: Engine?,
+  ) async throws {
+    try await engine?.asset.defaultApplyAssetToBlock(assetResult: asset, block: block)
   }
 
   public func getGroups() async throws -> [String] {

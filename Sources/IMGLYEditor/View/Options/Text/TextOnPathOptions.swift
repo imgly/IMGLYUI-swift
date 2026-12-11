@@ -6,6 +6,8 @@ import SwiftUI
 
 /// Options sheet that lets a text block follow an SVG baseline path.
 struct TextOnPathOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
 
@@ -52,9 +54,17 @@ struct TextOnPathOptions: View {
   // MARK: - Body
 
   var body: some View {
+    if interactor.hasTextArtwork(id) {
+      pathPropertiesList
+    } else {
+      curvePicker
+    }
+  }
+
+  private var curvePicker: some View {
     let selection = interactor.bind(id, getter: Self.selectionGetter, setter: Self.selectionSetter)
 
-    EffectOptions(
+    return EffectOptions(
       selection: selection,
       item: { asset, sheetBinding in
         TextOnPathItem(
@@ -81,26 +91,32 @@ struct TextOnPathOptions: View {
   }
 
   private func pathProperties(for asset: AssetProperties) -> some View {
+    pathPropertiesList
+      .navigationTitle(asset.title)
+      .toolbar {
+        ToolbarItem(placement: .navigationBarLeading) {
+          Button {
+            Task {
+              sheetState = .selection
+              interactor.sheet.commit { model in
+                model.style = asset.previousStyle
+              }
+            }
+          } label: {
+            NavigationLabel(asset.backTitle, direction: .backward)
+          }
+        }
+      }
+  }
+
+  private var pathPropertiesList: some View {
     List {
-      alignmentRow
+      if !interactor.hasTextDesign(id) {
+        alignmentRow
+      }
       pathPositionRow
       directionRow
       offsetSection
-    }
-    .navigationTitle(asset.title)
-    .toolbar {
-      ToolbarItem(placement: .navigationBarLeading) {
-        Button {
-          Task {
-            sheetState = .selection
-            interactor.sheet.commit { model in
-              model.style = asset.previousStyle
-            }
-          }
-        } label: {
-          NavigationLabel(asset.backTitle, direction: .backward)
-        }
-      }
     }
   }
 
@@ -119,6 +135,9 @@ struct TextOnPathOptions: View {
         PropertyButton(property: .left, selection: alignment)
         PropertyButton(property: .center, selection: alignment)
         PropertyButton(property: .right, selection: alignment)
+        // A path holds one line, so Justify draws like Auto; the button stays to match the Format sheet row.
+        PropertyButton(property: .justify, selection: alignment)
+          .disabled(true)
         GenericPropertyButton(property: HorizontalAlignment.auto, selection: alignment) {
           Label {
             Text(HorizontalAlignment.auto.localizedStringResource)

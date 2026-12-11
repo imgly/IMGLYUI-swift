@@ -192,7 +192,14 @@ enum AnimationPropertyDefinitions {
 
   // MARK: - Build Properties from Asset Payload
 
+  /// The key prefix of a parameter of a custom-shader transition. Its name is the shader's own, so a suffix such as
+  /// `/color` says nothing about it, and it takes no label of the tables above.
+  static let transitionCustomShaderParameterPrefix = "transition/custom-shader/parameter/"
+
   private static func label(for propertyKey: String, sourceID: String) -> LocalizedStringResource {
+    if propertyKey.hasPrefix(transitionCustomShaderParameterPrefix) {
+      return .init(stringLiteral: propertyKey.components(separatedBy: "/").last ?? propertyKey)
+    }
     if sourceID == "ly.img.transitions" {
       if let label = transitionPropertyLabels[propertyKey] {
         return label
@@ -272,7 +279,14 @@ enum AnimationPropertyDefinitions {
         assetContext: context,
       )
     case let .enum(property, _, defaultValue, options):
-      let optionLabels = sourceID == "ly.img.transitions" ? transitionEnumOptionLabels : enumOptionLabels
+      let isShaderParameter = property.hasPrefix(transitionCustomShaderParameterPrefix)
+      let optionLabels: [String: LocalizedStringResource] = if isShaderParameter {
+        [:]
+      } else if sourceID == "ly.img.transitions" {
+        transitionEnumOptionLabels
+      } else {
+        enumOptionLabels
+      }
       let enumOptions = options.map { option in
         EffectProperty.EnumOption(
           id: option,

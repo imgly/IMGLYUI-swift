@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct FontSizeSheet: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
 
@@ -20,6 +22,13 @@ struct FontSizeSheet: View {
     }
   }
 
+  /// The presets inside `text/minFontSize` and `text/maxFontSize`. All presets when both are 0.
+  private var availableSizes: [SizeLetter] {
+    let fontUnit: Interactor.FontUnit = (try? interactor.engine?.scene.getFontSizeUnit()) ?? .pt
+    let range = TextFormatOptions.fontSizeRange(interactor, isPixel: fontUnit == .px)
+    return FontLimits.filterPresets([.small, .medium, .large], in: range) { $0.fontSize }
+  }
+
   func propertyButton(property: SizeLetter) -> some View {
     GenericPropertyButton(property: property, selection: fontSizeLetter) {
       Label {
@@ -35,9 +44,7 @@ struct FontSizeSheet: View {
     DismissableTitledSheet(.imgly.localized("ly_img_editor_postcard_sheet_size_title")) {
       List {
         PropertyStack(.imgly.localized("ly_img_editor_postcard_sheet_size_label_message")) {
-          propertyButton(property: .small)
-          propertyButton(property: .medium)
-          propertyButton(property: .large)
+          ForEach(availableSizes, id: \.self) { propertyButton(property: $0) }
         }
       }
     }

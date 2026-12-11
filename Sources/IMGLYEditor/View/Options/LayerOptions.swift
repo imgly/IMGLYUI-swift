@@ -50,7 +50,8 @@ struct LayerOptions: View {
           }
         }
       }
-      if interactor.isAllowed(id, .toFront) {
+      // Reorder, duplicate and delete change one block, so they hide for several blocks.
+      if !interactor.editsSeveralBlocks(id), interactor.isAllowed(id, .toFront) {
         Section {
           EmptyView()
         } header: {
@@ -59,15 +60,21 @@ struct LayerOptions: View {
         .listRowInsets(EdgeInsets(top: 20, leading: 0, bottom: 0, trailing: 0))
         .textCase(.none)
       }
-      Section {
-        if interactor.isAllowed(id, Action.duplicate) {
-          ActionButton(.duplicate)
-            .foregroundColor(.primary)
-        }
-        if interactor.isAllowed(id, Action.delete) {
-          ActionButton(.delete)
-            .foregroundColor(.red)
-        }
+      if !interactor.editsSeveralBlocks(id) {
+        actionButtons
+      }
+    }
+  }
+
+  private var actionButtons: some View {
+    Section {
+      if interactor.isAllowed(id, Action.duplicate) {
+        ActionButton(.duplicate)
+          .foregroundColor(.primary)
+      }
+      if interactor.isAllowed(id, Action.delete) {
+        ActionButton(.delete)
+          .foregroundColor(.red)
       }
     }
   }

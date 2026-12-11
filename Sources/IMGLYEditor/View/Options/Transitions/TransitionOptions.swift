@@ -4,6 +4,8 @@ import IMGLYEngine
 import SwiftUI
 
 struct TransitionOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var outgoingID
 
@@ -17,36 +19,43 @@ struct TransitionOptions: View {
           let type = try? engine.block.getType(transition) else {
       return AssetSelection()
     }
-    return AssetSelection(identifier: type.components(separatedBy: "/").last, id: transition)
+    let shortType = type.components(separatedBy: "/").last
+    let identifier = shortType == TransitionPropertyDefinitions.customShaderType
+      ? try? engine.block.getCustomShaderProgramId(transition)
+      : shortType
+    return AssetSelection(identifier: identifier, id: transition)
   }
 
+  /// Only the None tile sets the selection. A preset tile applies its asset with `apply(_:)`.
   private func setter(engine: Engine, block: DesignBlockID, value: AssetSelection) throws -> Bool {
     let existing = try engine.block.getTransition(block)
-    guard let identifier = value.identifier else {
-      guard engine.block.isValid(existing) else { return false }
-      try engine.block.destroy(existing)
-      return true
-    }
-    guard let type = TransitionType(rawValue: "//ly.img.ubq/transition/\(identifier)") else { return false }
-    let transition = try engine.block.createTransition(type)
-    do {
-      if engine.block.isValid(existing) {
-        try engine.block.destroy(existing)
-      }
-      try engine.block.setTransition(block, transition: transition)
-      try clearConflictingAnimations(engine: engine, outgoing: block)
-      return true
-    } catch {
-      try? engine.block.destroy(transition)
-      throw error
-    }
+    guard value.identifier == nil, engine.block.isValid(existing) else { return false }
+    try engine.block.destroy(existing)
+    return true
   }
 
-  private func thumbnailsBaseURL() -> URL? {
-    guard let engine = interactor.engine,
-          let basePath = try? engine.editor.getSettingString("basePath"),
-          let baseURL = URL(string: basePath) else { return nil }
-    return baseURL.appendingPathComponent(Self.sourceID).appendingPathComponent("thumbnails")
+  /// Applies the preset through its asset source, so the engine writes its settings and registers its shader program.
+  private func apply(_ asset: AssetLoader.Asset) {
+    guard let engine = interactor.engine, let outgoingID else { return }
+    Task {
+      do {
+        try await engine.asset.applyToBlock(sourceID: asset.sourceID, assetResult: asset.result, block: outgoingID)
+        if asset.result.meta?["type"] != "none" {
+          try clearConflictingAnimations(engine: engine, outgoing: outgoingID)
+        }
+        try engine.editor.addUndoStep()
+        if let pageID = interactor.timelineProperties.currentPage {
+          interactor.timelineProperties.timeline?.animationPreview.playTransition(
+            engine: engine,
+            pageID: pageID,
+            outgoing: outgoingID,
+          )
+        }
+        refreshTrackAction()
+      } catch {
+        interactor.handleError(error)
+      }
+    }
   }
 
   var body: some View {
@@ -85,11 +94,11 @@ struct TransitionOptions: View {
               asset: asset,
               selection: selection,
               sheetState: state,
-              thumbnailsBaseURL: thumbnailsBaseURL(),
+              apply: apply,
             )
           }
         },
-        identifier: { $0.result.meta?["type"] },
+        identifier: { transitionPresetIdentifier($0.result) },
         sources: [.init(id: Self.sourceID)],
         sheetState: $sheetState,
       )
@@ -174,6 +183,7 @@ struct TransitionOptions: View {
             sourceID: Self.sourceID,
             assetResult: asset,
             transitionBlockID: transitionID,
+            engine: engine,
           ),
           previousStyle: page.previousStyle,
         ))
@@ -258,24 +268,24 @@ struct TransitionOptions: View {
   }
 }
 
+/// Every custom-shader preset has the same type, so its id, which is also its program id, tells the presets apart.
+private func transitionPresetIdentifier(_ result: AssetResult) -> String? {
+  result.meta?["type"] == TransitionPropertyDefinitions.customShaderType ? result.id : result.meta?["type"]
+}
+
 private struct TransitionItem: View {
   let asset: AssetLoader.Asset
   @Binding var selection: AssetSelection?
   @Binding var sheetState: EffectSheetState
-  let thumbnailsBaseURL: URL?
+  let apply: (AssetLoader.Asset) -> Void
+  @EnvironmentObject private var interactor: Interactor
 
   private var identifier: String? {
-    asset.result.meta?["type"]
+    transitionPresetIdentifier(asset.result)
   }
 
   private var selected: Bool {
     selection?.identifier == identifier
-  }
-
-  private var thumbnailURL: URL? {
-    guard let baseURL = thumbnailsBaseURL else { return nil }
-    let slug = asset.result.id.components(separatedBy: ".").last ?? ""
-    return baseURL.appendingPathComponent("\(slug).png")
   }
 
   private var title: String {
@@ -288,25 +298,23 @@ private struct TransitionItem: View {
   }
 
   private var properties: [EffectProperty] {
-    guard let properties = asset.result.payload?.properties, let id = selection?.id else { return [] }
+    guard let properties = asset.result.payload?.properties, let id = selection?.id,
+          let engine = interactor.engine else { return [] }
     return TransitionPropertyDefinitions.properties(
       from: properties,
       sourceID: asset.sourceID,
       assetResult: asset.result,
       transitionBlockID: id,
+      engine: engine,
     )
   }
 
   var body: some View {
     SelectableAssetItem(content: {
-      ReloadableAsyncImage(url: thumbnailURL, accessibilityLabel: title) { image in
+      ReloadableAsyncImage(url: asset.result.thumbURL, accessibilityLabel: title) { image in
         image.resizable().aspectRatio(contentMode: .fill).clipped().aspectRatio(1, contentMode: .fit).cornerRadius(8)
       } onTap: {
-        selection = AssetSelection(
-          identifier: identifier,
-          assetURL: asset.result.url?.absoluteString,
-          sourceID: asset.sourceID,
-        )
+        apply(asset)
       }
     }, title: title, selected: selected, properties: properties, asset: asset, sheetState: $sheetState)
   }

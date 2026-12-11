@@ -566,6 +566,10 @@ struct Canvas: View {
     .imgly.photoRoll(isPresented: $interactor.isImagePickerShown, media: media,
                      maxSelectionCount: maxSelectionCount, onComplete: mediaCompletion)
     .imgly.photoRollImportOverlay(onError: interactor.handleError)
+    .fileImporter(isPresented: $interactor.isSceneFileImporterShown,
+                  allowedContentTypes: SceneFileImport.contentTypes) {
+      interactor.mergeSceneFile($0)
+    }
   }
 
   private var media: [MediaType] {

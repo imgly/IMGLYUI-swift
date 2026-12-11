@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct PropertyNavigationLink<T: MappedEnum & Labelable>: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   let title: LocalizedStringResource
   let property: Property
 
@@ -26,6 +28,7 @@ struct PropertyNavigationLink<T: MappedEnum & Labelable>: View {
       }
     }
     let sections = { [values] }
+    let isMixed = interactor.isMixed(id, property: property)
 
     NavigationLinkPicker(title: title, data: sections, selection: selection) { value, isSelected in
       Label {
@@ -35,7 +38,10 @@ struct PropertyNavigationLink<T: MappedEnum & Labelable>: View {
       }
       .labelStyle(.icon(hidden: !isSelected))
     } linkLabel: { selection in
-      selection.map { Text($0.localizedStringResource) } ?? Text(verbatim: "")
+      if let selection {
+        return Text(selection.localizedStringResource)
+      }
+      return isMixed ? Text(.imgly.localized("ly_img_editor_sheet_layer_label_mixed")) : Text(verbatim: "")
     }
   }
 }

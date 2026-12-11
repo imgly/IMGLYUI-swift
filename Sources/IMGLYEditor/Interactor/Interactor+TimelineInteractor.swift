@@ -915,7 +915,7 @@ extension Interactor: TimelineInteractor {
       guard firstClipDuration >= timelineProperties.configuration.minClipDuration,
             secondClipDurationOrRemainingTotalDuration >= timelineProperties.configuration.minClipDuration else {
         handleError(
-          Error(errorDescription: String(localized: .imgly
+          EditorError(String(localized: .imgly
               .localized("ly_img_editor_timeline_error_split_short_duration"))),
         )
         return
@@ -949,7 +949,7 @@ extension Interactor: TimelineInteractor {
       }
     } else {
       handleError(
-        Error(errorDescription: String(localized: .imgly.localized("ly_img_editor_timeline_error_split_out_of_range"))),
+        EditorError(String(localized: .imgly.localized("ly_img_editor_timeline_error_split_out_of_range"))),
       )
     }
   }
@@ -1844,7 +1844,9 @@ extension Interactor: TimelineInteractor {
     let clip = timelineProperties.dataSource.findClip(id: id)
     guard timelineProperties.selectedClip?.id != id || clip == nil else { return }
     timelineProperties.selectedClip = clip
-    if clip != nil {
+    // A caret that moves to the next linked text block selects that block. `pause()` sets the Transform edit mode, so
+    // it would end the text edit.
+    if clip != nil, editMode != .text {
       pause()
     }
   }

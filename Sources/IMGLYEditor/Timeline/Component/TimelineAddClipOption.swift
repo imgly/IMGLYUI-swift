@@ -80,6 +80,11 @@ public extension Timeline.AddClipOption {
     public static var library: EditorComponentID {
       "ly.img.component.timeline.addClip.library"
     }
+
+    /// The id of ``Timeline/AddClipOption/videoProject(action:title:icon:isEnabled:isVisible:)``.
+    public static var videoProject: EditorComponentID {
+      "ly.img.component.timeline.addClip.videoProject"
+    }
   }
 
   /// Records a clip with the camera and adds it to the background track.
@@ -158,6 +163,33 @@ public extension Timeline.AddClipOption {
         context.interactor.addAssetToBackgroundTrack()
       }
     }
+  }
+
+  /// Picks a saved scene file and merges it into the current page at the playhead.
+  /// - Parameters:
+  ///   - action: The action to perform when the user triggers the option. By default,
+  /// ``EditorEvent/addFromSceneFile`` event is invoked.
+  ///   - title: The label shown in the menu.
+  ///   - icon: The icon shown in the menu.
+  ///   - isEnabled: Whether the option can be triggered. By default it always can.
+  ///   - isVisible: Whether the option is shown. By default it always is.
+  /// - Returns: The created option.
+  static func videoProject(
+    action: @escaping Timeline.ItemContext.To<Void> = { $0.eventHandler.send(.addFromSceneFile) },
+    // A default argument gets no result builder, so one Group holds the title and the menu subtitle.
+    @ViewBuilder title: @escaping Timeline.ItemContext.To<some View> = { _ in
+      Group {
+        Text(.imgly.localized("ly_img_editor_timeline_add_clip_option_video_project"))
+        Text(.imgly.localized("ly_img_editor_timeline_add_clip_option_video_project_subtitle"))
+      }
+    },
+    @ViewBuilder icon: @escaping Timeline.ItemContext.To<some View> = { _ in
+      Image.imgly.addClipVideoProject
+    },
+    isEnabled: @escaping Timeline.ItemContext.To<Bool> = { _ in true },
+    isVisible: @escaping Timeline.ItemContext.To<Bool> = { _ in true },
+  ) -> Timeline.AddClipOption {
+    .init(id: ID.videoProject, title: title, icon: icon, isVisible: isVisible, isEnabled: isEnabled, perform: action)
   }
 
   /// A custom "Add Clip" source.

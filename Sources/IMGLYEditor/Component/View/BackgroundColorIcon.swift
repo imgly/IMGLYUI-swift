@@ -4,6 +4,8 @@ import SwiftUI
 
 /// A view that displays a background color icon.
 public struct BackgroundColorIcon: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   private let id: DesignBlockID
 

@@ -63,14 +63,15 @@ extension Interactor {
   private static let pasteOffset: Float = 5
 
   /// Whether the selection may be copied, by the rules of the web editor: each block needs `lifecycle/duplicate`, and a
-  /// page needs the role that manages pages.
+  /// page or a page slice needs the role that manages pages.
   var canCopySelection: Bool {
     guard let engine, editMode != .text else { return false }
     let selected = engine.block.findAllSelected()
     guard !selected.isEmpty else { return false }
     let managesPages = (try? engine.editor.getRole()) == Self.creatorRole
+    let pageTypes = [DesignBlockType.page.rawValue, DesignBlockType.pageSlice.rawValue]
     return selected.allSatisfy { id in
-      let isPage = (try? engine.block.getType(id)) == DesignBlockType.page.rawValue
+      let isPage = (try? engine.block.getType(id)).map(pageTypes.contains) ?? false
       return (!isPage || managesPages) && isAllowed(id, scope: .lifecycleDuplicate)
     }
   }
@@ -226,6 +227,7 @@ extension Interactor {
 
   // MARK: - Blocks
 
+  // swiftlint:disable:next cyclomatic_complexity
   private func pasteBlocks(engine: Engine, page: DesignBlockID, content: ClipboardContent) async throws -> Bool {
     guard let html = content.html, let payload = ClipboardBlocks.parse(html: html) else { return false }
     let fromThisEditor = payload.id == lastClipboardCopy?.id
@@ -239,6 +241,9 @@ extension Interactor {
     if !fromThisEditor {
       try relocate(payload.resources, engine: engine)
     }
+    // Read before the selection clears.
+    var pageSliceAnchor = try lastSelectedPageSlice(of: page, engine: engine)
+    var pageAnchor = page
     for id in engine.block.findAllSelected() {
       try engine.block.setSelected(id, selected: false)
     }
@@ -249,10 +254,32 @@ extension Interactor {
       pasteCount = lastClipboardCopy?.pasteCount ?? 0
     }
     for id in loaded {
-      let isPage = try engine.block.getType(id) == DesignBlockType.page.rawValue
+      let type = try engine.block.getType(id)
+      let isPageSlice = type == DesignBlockType.pageSlice.rawValue
+      let isPage = type == DesignBlockType.page.rawValue
       // A copy from another editor passed no check of this editor's role.
-      if isPage, !managesPages {
+      if isPage || isPageSlice, !managesPages {
         try engine.block.destroy(id)
+        continue
+      }
+      if isPageSlice {
+        let placed: DesignBlockID
+        do {
+          placed = try placePageSlice(id, page: pageAnchor, after: pageSliceAnchor, engine: engine)
+        } catch is EngineError {
+          // The engine refuses a page it cannot place, such as one with locked content, so only that page is
+          // dropped, as on the web.
+          if engine.block.isValid(id) {
+            try engine.block.destroy(id)
+          }
+          continue
+        }
+        if placed == id {
+          pageSliceAnchor = placed
+        } else {
+          pageAnchor = placed
+        }
+        try engine.block.setSelected(placed, selected: true)
         continue
       }
       // A copied page cannot nest inside a page, so it goes into the parent of the current one.
@@ -266,6 +293,42 @@ extension Interactor {
     }
     try engine.editor.addUndoStep()
     return true
+  }
+
+  /// The selected page slice of `page`, or the one that holds selected content, that comes last on the page.
+  private func lastSelectedPageSlice(of page: DesignBlockID, engine: Engine) throws -> DesignBlockID? {
+    let children = try engine.block.getChildren(page)
+    return try engine.block.findAllSelected()
+      .compactMap { id in
+        try engine.block.getType(id) == DesignBlockType.pageSlice.rawValue ? id : engine.block.getOwningPageSlice(id)
+      }
+      .compactMap { children.firstIndex(of: $0) }
+      .max()
+      .map { children[$0] }
+  }
+
+  /// Places a pasted page slice as the web editor does, so no paste makes a spread. On a spread `page` it joins after
+  /// `anchor`, or at the end. Beside a page without page slices, it becomes a page right after it.
+  /// - Returns: The page slice, or the page that it became.
+  private func placePageSlice(_ pageSlice: DesignBlockID, page: DesignBlockID, after anchor: DesignBlockID?,
+                              engine: Engine) throws -> DesignBlockID {
+    if try !engine.block.getPageSlices(page).isEmpty {
+      let children = try engine.block.getChildren(page)
+      let index = anchor.flatMap { children.firstIndex(of: $0) }.map { $0 + 1 } ?? children.count
+      try engine.block.insertChild(into: page, child: pageSlice, at: index)
+      return pageSlice
+    }
+    guard let parent = try engine.block.getParent(page),
+          let pageIndex = try engine.block.getChildren(parent).firstIndex(of: page) else {
+      throw Error(errorDescription: "The page is not in a scene.")
+    }
+    // The engine makes a page of a page slice only when it leaves a page, so a temporary page holds it.
+    let holder = try engine.block.create(.page)
+    defer { try? engine.block.destroy(holder) }
+    try engine.block.insertChild(into: parent, child: holder, at: pageIndex + 1)
+    try engine.block.appendChild(to: holder, child: pageSlice)
+    let holderIndex = try engine.scene.getPages().firstIndex(of: holder) ?? 0
+    return try engine.block.movePageSliceOutOfPage(pageSlice, index: holderIndex)
   }
 
   private func offset(_ id: DesignBlockID, by distance: Float, engine: Engine) throws {
@@ -355,7 +418,7 @@ extension Interactor {
     } else if unsupported, !added {
       // As on the web, a copy of several files shows the message only when none was added.
       let message = String(localized: .imgly.localized("ly_img_editor_dialog_paste_error_unsupported_type"))
-      handleError(Error(errorDescription: message))
+      handleError(EditorError(message))
     }
     return true
   }
@@ -398,6 +461,9 @@ extension Interactor {
       if !html.isEmpty {
         if let typeface {
           try engine.block.setTypeface(text, typeface: typeface)
+          // The engine converts a CSS line height with the font metrics, so a font that is not loaded keeps it at 1.
+          // A font that fails to load still pastes the text.
+          try? await engine.block.forceLoadResources([text])
         }
         do {
           try engine.block.replaceTextWithHTML(text, html: html)
@@ -412,13 +478,14 @@ extension Interactor {
       } else {
         try engine.block.replaceText(text, text: plain)
       }
+      try engine.block.setWidthMode(text, mode: .auto)
+      try engine.block.setHeightMode(text, mode: .auto)
+      // The page can go away while the font loads, so a failed append destroys the text.
+      try engine.block.appendChild(to: page, child: text)
     } catch {
       try? engine.block.destroy(text)
       throw error
     }
-    try engine.block.setWidthMode(text, mode: .auto)
-    try engine.block.setHeightMode(text, mode: .auto)
-    try engine.block.appendChild(to: page, child: text)
     // A long line wraps instead of running past the page.
     let maxWidth = try engine.block.getFrameWidth(page) * Self.maxWidthOfPage
     if try engine.block.getFrameWidth(text) > maxWidth {

@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct PropertyPicker<T: MappedEnum & Labelable>: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   let title: LocalizedStringResource
   let property: Property
   let cases: [T]
@@ -24,6 +26,7 @@ struct PropertyPicker<T: MappedEnum & Labelable>: View {
     let _: [T] = interactor.enumValues(property: property)
     let selection: Binding<T?> = interactor.bind(id, property: property, setter: setter)
 
-    MenuPicker(title: title, data: cases, selection: selection)
+    MenuPicker(title: title, data: cases, selection: selection,
+               isMixed: interactor.isMixed(id, property: property))
   }
 }

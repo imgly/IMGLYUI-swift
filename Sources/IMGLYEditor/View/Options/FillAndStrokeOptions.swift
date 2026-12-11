@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct FillAndStrokeOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   typealias GradientColorStop = Interactor.GradientColorStop
   typealias Color = Interactor.Color
 
@@ -19,7 +21,9 @@ struct FillAndStrokeOptions: View {
     let isLineOrigin = interactor.isLineOrigin(id)
     let strokeAvailable = interactor.supportsStroke(id) && interactor.isAllowed(id, scope: .strokeChange)
     let hideFillForLine = isLineOrigin && strokeAvailable
-    let showFill = interactor.isColorFill(id) && !hideFillForLine && interactor.supportsFill(id)
+    // The fill is a child block of each block, so it edits one block and hides for several.
+    let showFill = !interactor.editsSeveralBlocks(id) && interactor.isColorFill(id) && !hideFillForLine
+      && interactor.supportsFill(id)
       && interactor.isAllowed(id, scope: .fillChange)
     // Fill-only hides the stroke section, unless that would leave no colour control at all.
     let includeStroke = !fillOnly
@@ -35,7 +39,7 @@ struct FillAndStrokeOptions: View {
     }
     if showStroke {
       Section {
-        StrokeOptions(isEnabled: interactor.bind(id, property: .key(.strokeEnabled), default: false))
+        StrokeOptions(isEnabled: interactor.bindStrokeEnabled(id))
       } header: {
         Text(.imgly.localized("ly_img_editor_sheet_fill_stroke_label_stroke"))
       }
@@ -83,7 +87,10 @@ struct FillAndStrokeOptions: View {
             // A radial or conical gradient turns linear with its colors.
             colorStops = try engine.block.get($0, propertyBlock, property: .key(.fillGradientColors))
           } else if value == .gradient {
-            let solid = try engine.block.getFillSolidColor($0)
+            // A text shows its run colors, not `fill/solid/color`, so the gradient starts from the first run color.
+            let isText = try engine.block.getType($0) == Interactor.BlockType.text.rawValue
+            let runColor = isText ? try engine.block.getTextColors($0).first?.cgColor?.rgba() : nil
+            let solid = try runColor ?? engine.block.getFillSolidColor($0)
             colorStops = try engine.block.gradientStops(from: .rgba(r: solid.r, g: solid.g, b: solid.b, a: solid.a))
           } else if value == .solid, currentFillType.isGradient {
             let currentColorStops: [GradientColorStop] = try engine.block

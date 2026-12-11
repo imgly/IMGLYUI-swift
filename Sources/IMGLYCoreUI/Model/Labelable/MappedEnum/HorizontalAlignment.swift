@@ -4,7 +4,6 @@ import Foundation
   case left = "Left"
   case center = "Center"
   case right = "Right"
-  /// The engine offers this value. The editor shows no button for it yet.
   case justify = "Justify"
   case auto = "Auto"
 

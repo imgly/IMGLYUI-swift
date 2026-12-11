@@ -20,8 +20,11 @@ struct InspectorBarView: View {
         try modifications(context, modifier)
         try modifier.apply(to: &items)
       }
+      // Several selected blocks keep only the buttons whose sheets edit them all.
+      let edited = interactor.editedBlocks
+      let blockTypes = try edited.map { try context.engine.block.getType($0) }
       return try items.filter {
-        try $0.isVisible(context)
+        try (edited.isEmpty || SeveralBlocks.isShown($0.id, blockTypes: blockTypes)) && $0.isVisible(context)
       }
     } catch {
       let error = EditorError(

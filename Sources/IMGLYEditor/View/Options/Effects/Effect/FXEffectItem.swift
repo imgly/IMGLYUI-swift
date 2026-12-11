@@ -6,13 +6,18 @@ struct FXEffectItem: View {
   let asset: AssetLoader.Asset
   @Binding var selection: AssetSelection?
   @Binding var sheetState: EffectSheetState
+  @EnvironmentObject private var interactor: Interactor
 
   var body: some View {
     let identifier = asset.result.effectType
     let selected = selection?.identifier == identifier
     var properties: [EffectProperty] = []
     if let effectID = selection?.identifier, let effect = Interactor.EffectType(rawValue: effectID) {
-      properties = EffectProperty.properties(for: effect, and: selection?.id)
+      if effect == .customShader, let engine = interactor.engine, let block = selection?.id {
+        properties = EffectProperty.customShaderProperties(engine: engine, effect: block)
+      } else {
+        properties = EffectProperty.properties(for: effect, and: selection?.id)
+      }
     }
 
     return SelectableAssetItem(content: {

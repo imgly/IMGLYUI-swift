@@ -259,13 +259,13 @@ public struct DefaultAssetLibrary: AssetLibrary {
     )
   }
 
-  /// The grouped text style-presets overview: one section per asset group of the
-  /// `ly.img.text.styles` source. Shown directly by the inspector-bar "Styles" sheet.
+  /// The text styles and text designs sections. Shown in the "Styles" sheet.
   @AssetLibraryBuilder public static var textStylePresetGroups: AssetLibraryContent {
     AssetLibrarySource.textPreset(
       .title(.imgly.localized("ly_img_editor_asset_library_section_text_styles")),
       source: .init(id: "ly.img.text.styles"),
     )
+    textDesigns
   }
 
   /// The default text style-presets content: a single section whose "See All" reveals the
@@ -276,7 +276,12 @@ public struct DefaultAssetLibrary: AssetLibrary {
     }
   }
 
-  /// The default text asset library content: plain text, text styles, text combinations, and curved text.
+  private static var textDesigns: AssetLibraryContent {
+    let section = AssetLibrarySection.defaultTextDesigns
+    return AssetLibrarySource.textPreset(.title(section.title ?? ""), source: section.source)
+  }
+
+  /// The default text asset library content: plain text, text styles, text designs, text combinations, and curved text.
   @AssetLibraryBuilder public static var text: AssetLibraryContent {
     AssetLibraryGroup(.imgly.localized("ly_img_editor_asset_library_section_plain_text")) {
       AssetLibrarySource.textPreset(
@@ -284,10 +289,7 @@ public struct DefaultAssetLibrary: AssetLibrary {
         source: .init(id: "ly.img.text"),
       )
     }
-    AssetLibrarySource.textPreset(
-      .title(.imgly.localized("ly_img_editor_asset_library_section_text_styles")),
-      source: .init(id: "ly.img.text.styles"),
-    )
+    textStylePresetGroups
     AssetLibrarySource.textComponent(
       .title(.imgly.localized("ly_img_editor_asset_library_section_font_combinations")),
       source: .init(id: "ly.img.text.components"),

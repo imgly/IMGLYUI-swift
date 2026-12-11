@@ -47,6 +47,7 @@ struct Sheet: View {
     case is SheetTypes.TextOnPath: TextOnPathOptionsSheet()
     case is SheetTypes.Shape: ShapeOptionsSheet()
     case let sheet as SheetTypes.FillStroke: FillStrokeOptionsSheet(fillOnly: sheet.fillOnly)
+    case is SheetTypes.TextHighlight: TextHighlightOptionsSheet()
     case is SheetTypes.TextBackground: BackgroundOptionsSheet()
     case is SheetTypes.Volume: VolumeOptionsSheet()
     case is SheetTypes.ClipSpeed: ClipSpeedOptionsSheet()

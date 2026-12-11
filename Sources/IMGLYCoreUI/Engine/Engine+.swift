@@ -59,7 +59,7 @@ private struct Random: RandomNumberGenerator {
       return
     }
 
-    func addColor(property: Property, includeDisabled: Bool = false) throws -> CGColor? {
+    func addColor(property: Property, includeDisabled: Bool = false) throws -> IMGLYEngine.Color? {
       guard let enabled = property.enabled, try engine.block.get(id, property: enabled) || includeDisabled else {
         return nil
       }
@@ -67,14 +67,15 @@ private struct Random: RandomNumberGenerator {
          let fillType: ColorFillType = try? engine.block.get(id, .fill, property: .key(.type)),
          fillType.isGradient {
         let colorStops: [GradientColorStop] = try engine.block.get(id, .fill, property: .key(.fillGradientColors))
-        if let color = colorStops.first?.color.cgColor {
-          selectionColors.add(id, property: property, value: color, name: name)
+        if let color = colorStops.first?.color, let cgColor = color.cgColor {
+          selectionColors.add(id, property: property, value: cgColor, name: name)
           return color
         }
         return nil
       } else {
-        let color: CGColor = try engine.block.get(id, property: property)
-        selectionColors.add(id, property: property, value: color, name: name)
+        let cgColor: CGColor = try engine.block.get(id, property: property)
+        selectionColors.add(id, property: property, value: cgColor, name: name)
+        let color: IMGLYEngine.Color = try engine.block.get(id, property: property)
         return color
       }
     }
@@ -93,7 +94,8 @@ private struct Random: RandomNumberGenerator {
       let fillColor = try addColor(property: .key(.fillSolidColor))
       let strokeColor = try addColor(property: .key(.strokeColor))
 
-      func setAndAddColor(property: Property, color: CGColor) throws {
+      // The engine color and not its `CGColor`, otherwise a Gray color becomes RGB and a CMYK color loses its tint.
+      func setAndAddColor(property: Property, color: IMGLYEngine.Color) throws {
         if setDisabled, try engine.block.get(id, property: property) != color {
           try engine.block.overrideAndRestore([id], scopes: [.key(.fillChange), .key(.strokeChange)]) {
             _ = try engine.block.set($0, property: property, value: color)
@@ -171,8 +173,6 @@ private struct Random: RandomNumberGenerator {
       try engine.editor.resetHistory()
     }
 
-    let allPages = index == nil
-
     if hasSceneAutoLayout(), let scene = try engine.scene.get() {
       try engine.scene.setAutoLayout(axis.sceneAutoLayoutDirection)
       if let spacing {
@@ -180,10 +180,15 @@ private struct Random: RandomNumberGenerator {
       }
     }
 
+    try setPagesVisible(only: index)
+  }
+
+  /// Shows the page at `index` and hides the others, or shows every page when `index` is `nil`.
+  private func setPagesVisible(only index: Int?) throws {
     let pages = try getSortedPages()
     for (i, block) in pages.enumerated() {
       try engine.block.overrideAndRestore(block, scope: .key(.layerVisibility)) {
-        try engine.block.setVisible($0, visible: allPages || i == index)
+        try engine.block.setVisible($0, visible: index == nil || i == index)
       }
     }
   }
@@ -355,25 +360,47 @@ private struct Random: RandomNumberGenerator {
   }
 
   func bringForwardSelectedElement() throws {
-    try bringForward(engine.block.findAllSelected())
+    try bringForward(selectedElements(allowedBy: .layerMove))
   }
 
+  /// Moves each of `ids` that can move one layer up, the top one first. A block stays below a neighbor of `ids` that
+  /// cannot move, so `ids` keep their order.
   func bringForward(_ ids: [DesignBlockID]) throws {
-    try ids.forEach {
-      try engine.block.bringForward($0)
-    }
-    try engine.editor.addUndoStep()
+    try moveEach(ids, step: 1, canMove: engine.block.canBringForward, move: engine.block.bringForward)
   }
 
   func sendBackwardSelectedElement() throws {
-    try sendBackward(engine.block.findAllSelected())
+    try sendBackward(selectedElements(allowedBy: .layerMove))
   }
 
+  /// Moves each of `ids` that can move one layer down, the bottom one first. A block stays above a neighbor of `ids`
+  /// that cannot move, so `ids` keep their order.
   func sendBackward(_ ids: [DesignBlockID]) throws {
-    try ids.forEach {
-      try engine.block.sendBackward($0)
+    try moveEach(ids, step: -1, canMove: engine.block.canBringBackward, move: engine.block.sendBackward)
+  }
+
+  private func moveEach(
+    _ ids: [DesignBlockID],
+    step: Int,
+    canMove: (DesignBlockID) throws -> Bool,
+    move: (DesignBlockID) throws -> Void,
+  ) throws {
+    // The engine moves a block past the siblings it is ordered with, such as no audio block for a shape.
+    func position(of id: DesignBlockID) throws -> (siblings: [DesignBlockID], index: Int) {
+      let siblings = try engine.block.getParent(id).map { try engine.block.getReorderableChildren($0, child: id) } ?? []
+      return (siblings, siblings.firstIndex(of: id) ?? 0)
     }
-    try engine.editor.addUndoStep()
+    var moved = false
+    for id in try ids.sorted(by: { try position(of: $0).index * step > position(of: $1).index * step }) {
+      let (siblings, index) = try position(of: id)
+      let neighbor = siblings.indices.contains(index + step) ? siblings[index + step] : nil
+      guard try canMove(id), !ids.contains(where: { $0 == neighbor }) else { continue }
+      try move(id)
+      moved = true
+    }
+    if moved {
+      try engine.editor.addUndoStep()
+    }
   }
 
   func sendToBackSelectedElement() throws {
@@ -384,7 +411,10 @@ private struct Random: RandomNumberGenerator {
   }
 
   func duplicateSelectedElement() throws {
-    try duplicate(engine.block.findAllSelected())
+    let ids = try selectedElements(allowedBy: .lifecycleDuplicate)
+    if !ids.isEmpty {
+      try duplicate(ids)
+    }
   }
 
   func duplicate(_ ids: [DesignBlockID]) throws {
@@ -439,7 +469,15 @@ private struct Random: RandomNumberGenerator {
   }
 
   func deleteSelectedElement(delay nanoseconds: UInt64 = .zero) throws {
-    try delete(engine.block.findAllSelected(), delay: nanoseconds)
+    let ids = try selectedElements(allowedBy: .lifecycleDestroy)
+    if !ids.isEmpty {
+      try delete(ids, delay: nanoseconds)
+    }
+  }
+
+  /// The selected blocks that `scope` allows. The editor shows an action when the first selected block allows it.
+  private func selectedElements(allowedBy scope: ScopeKey) throws -> [DesignBlockID] {
+    try engine.block.findAllSelected().filter { try engine.block.isAllowedByScope($0, scope: .key(scope)) }
   }
 
   func delete(_ ids: [DesignBlockID], delay nanoseconds: UInt64 = .zero) throws {
@@ -455,8 +493,11 @@ private struct Random: RandomNumberGenerator {
       // to complete but fake deletion in the meantime.
       try ids.forEach {
         if try engine.block.supportsOpacity($0) {
-          try engine.block.overrideAndRestore($0, scope: .key(.layerOpacity)) {
-            try engine.block.setOpacity($0, value: 0)
+          // Linked text blocks share one opacity, so a hidden linked block would hide every block of its set.
+          if try !isLinkedTextBlock($0) {
+            try engine.block.overrideAndRestore($0, scope: .key(.layerOpacity)) {
+              try engine.block.setOpacity($0, value: 0)
+            }
           }
           try engine.block.setSelected($0, selected: false)
         }
@@ -468,6 +509,10 @@ private struct Random: RandomNumberGenerator {
     } else {
       try delete()
     }
+  }
+
+  private func isLinkedTextBlock(_ id: DesignBlockID) throws -> Bool {
+    try engine.block.getType(id) == DesignBlockType.text.rawValue && engine.block.getLinkedTextBlocks(id).count > 1
   }
 
   func resetCropSelectedElement() throws {
@@ -533,11 +578,13 @@ private struct Random: RandomNumberGenerator {
           let parent = try engine.block.getParent(currentPage) else {
       throw Error(errorDescription: "Invalid current page.")
     }
+    // A spread is as wide as all its pages, so the new page takes the size of its last one, as on the web.
+    let source = try engine.block.getPageSlices(currentPage).last ?? currentPage
     let newPage = try engine.block.create(.page)
-    try engine.block.setWidthMode(newPage, mode: engine.block.getWidthMode(currentPage))
-    try engine.block.setHeightMode(newPage, mode: engine.block.getHeightMode(currentPage))
-    try engine.block.setWidth(newPage, value: engine.block.getWidth(currentPage))
-    try engine.block.setHeight(newPage, value: engine.block.getHeight(currentPage))
+    try engine.block.setWidthMode(newPage, mode: engine.block.getWidthMode(source))
+    try engine.block.setHeightMode(newPage, mode: engine.block.getHeightMode(source))
+    try engine.block.setWidth(newPage, value: engine.block.getWidth(source))
+    try engine.block.setHeight(newPage, value: engine.block.getHeight(source))
     try engine.block.insertChild(into: parent, child: newPage, at: index)
     try engine.editor.addUndoStep()
   }
@@ -635,6 +682,12 @@ private struct Random: RandomNumberGenerator {
   /// - Throws: An error if the operation fails.
   func showAllPages(layout: LayoutAxis, spacing: Float = 16) throws {
     try showPage(index: nil, layout: layout, spacing: spacing)
+  }
+
+  /// Shows all pages in the scene and keeps the scene layout.
+  /// - Throws: An error if the operation fails.
+  func showAllPages() throws {
+    try setPagesVisible(only: nil)
   }
 
   /// Shows a specific page by index.

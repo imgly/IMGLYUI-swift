@@ -103,7 +103,7 @@ public extension AssetLibraryCategory {
     )
   }
 
-  /// Default text category: plain text, text styles, text combinations, and curved text.
+  /// Default text category: plain text, text styles, text designs, text combinations, and curved text.
   static var defaultText: Self {
     .init(
       id: ID.text,
@@ -112,6 +112,7 @@ public extension AssetLibraryCategory {
       sections: [
         .defaultTextPlain,
         .defaultTextStyles,
+        .defaultTextDesigns,
         .defaultTextComponents,
         .defaultTextCurves,
       ],

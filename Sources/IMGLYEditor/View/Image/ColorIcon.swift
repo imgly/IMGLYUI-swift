@@ -51,22 +51,29 @@ import SwiftUI
 }
 
 struct StrokeColorIcon: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
 
   var body: some View {
     if interactor.supportsStroke(id) {
-      let isEnabled: Binding<Bool> = interactor.bind(id, property: .key(.strokeEnabled), default: false)
+      let isEnabled: Binding<Bool> = interactor.bind(id, property: .key(.strokeEnabled), default: false,
+                                                     getter: Interactor.Getter.strokeDrawn())
       let colors: Binding<[CGColor]> = interactor.bind(id, property: .key(.strokeColor), default: [.imgly.black],
                                                        getter: strokeColorGetter)
+      // Stack the mixed stroke colors of a text's letters as stripes; a gradient keeps its blend.
+      let multiColorStyle: FillColorImage.MultiColorStyle = interactor.isGradientFill(id, .strokeFill)
+        ? .gradient : .stripes
 
-      StrokeColorImage(isEnabled: isEnabled.wrappedValue, colors: colors)
+      StrokeColorImage(isEnabled: isEnabled.wrappedValue, colors: colors, multiColorStyle: multiColorStyle)
     }
   }
 
-  /// The stop colors of a gradient that paints the stroke, otherwise the stroke color.
-  let strokeColorGetter: Interactor.PropertyGetter<[CGColor]> = { engine, id, _, property in
-    if try engine.block.getStrokeFillType(id) == .gradient {
+  /// The stop colors of a gradient that paints the stroke, otherwise the solid colors that the block draws: those of
+  /// the letters of a text.
+  let strokeColorGetter: Interactor.PropertyGetter<[CGColor]> = { engine, id, _, _ in
+    if try engine.block.getStrokeFillType(id).isGradient {
       let colorStops: [Interactor.GradientColorStop] = try engine.block
         .get(id, .strokeFill, property: .key(.fillGradientColors))
       let colors = colorStops.compactMap(\.color.cgColor)
@@ -74,7 +81,6 @@ struct StrokeColorIcon: View {
         return colors
       }
     }
-    let color: CGColor = try engine.block.get(id, property: property)
-    return [color]
+    return try engine.block.strokeColorsDrawn(id).compactMap(\.cgColor)
   }
 }

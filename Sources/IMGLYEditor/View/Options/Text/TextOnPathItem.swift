@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct TextOnPathItem: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   let asset: AssetLoader.Asset
   @Binding var selection: AssetSelection?
   @Binding var sheetState: EffectSheetState

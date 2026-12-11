@@ -59,9 +59,11 @@ extension IMGLY where Wrapped: View {
 
   @MainActor
   func interactor(_ interactor: Interactor) -> some View {
-    selection(interactor.selection?.blocks.first)
+    selection(interactor.leadBlock)
       .environment(\.imglyDisplayColor, interactor.displayColor)
       .environmentObject(interactor)
+      .environmentObject(interactor.selectedBlockState)
+      .environmentObject(interactor.selectionBox)
   }
 
   @MainActor

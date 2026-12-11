@@ -4,6 +4,8 @@ import SwiftUI
 struct ColorOptions: View {
   private let title: LocalizedStringResource?
   private let isEnabledBinding: Binding<Bool>?
+  /// Whether the color is on for only part of the selection, so neither None nor a preset shows as selected.
+  private let isPartlyEnabled: Bool
   /// The distinct colours of the bound selection. A single colour marks the matching preset as
   /// selected; several (a mixed text selection) mark none. Setting always writes one uniform colour.
   @Binding private var colors: [CGColor]
@@ -12,11 +14,13 @@ struct ColorOptions: View {
 
   init(title: LocalizedStringResource? = nil,
        isEnabled: Binding<Bool>? = nil,
+       isPartlyEnabled: Bool = false,
        colors: Binding<[CGColor]>,
        addUndoStep: @escaping @MainActor () -> Void = {},
        style: ColorPropertyButtonStyle = .fill) {
     self.title = title
     isEnabledBinding = isEnabled
+    self.isPartlyEnabled = isPartlyEnabled
     _colors = colors
     self.addUndoStep = addUndoStep
     self.style = style
@@ -67,6 +71,26 @@ struct ColorOptions: View {
     }
   }
 
+  /// Turns the color on before the picker opens, so the picker starts at the color that the selection then shows. A
+  /// selection whose color is on only in part gets the color that the well shows everywhere instead, otherwise its
+  /// other part turns on with a color of its own.
+  private var isColorPickerPresented: Binding<Bool> {
+    .init {
+      showColorPicker
+    } set: { newValue in
+      if newValue, !isEnabled {
+        if isPartlyEnabled, let first = colors.first {
+          colors = [first]
+          // The picker adds an undo step only for a pick, so the turn-on gets its own.
+          addUndoStep()
+        } else {
+          isEnabledBinding?.wrappedValue = true
+        }
+      }
+      showColorPicker = newValue
+    }
+  }
+
   var body: some View {
     let colorsWithUndo: Binding<[CGColor]> = .init {
       colors
@@ -81,7 +105,7 @@ struct ColorOptions: View {
 
     HStack {
       if let isEnabledBinding {
-        NoColorButton(isEnabled: isEnabledBinding)
+        NoColorButton(isEnabled: isEnabledBinding, isPartlyEnabled: isPartlyEnabled)
         Spacer()
       }
       ForEach(presetColors) {
@@ -95,7 +119,7 @@ struct ColorOptions: View {
         Spacer()
       }
 
-      ColorWell(color: displayColor(color.wrappedValue), isPresented: $showColorPicker) {
+      ColorWell(color: displayColor(color.wrappedValue), isPresented: isColorPickerPresented) {
         EmptyView()
       }
       .labelsHidden()

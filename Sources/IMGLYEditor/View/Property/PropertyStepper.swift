@@ -6,6 +6,8 @@ import SwiftUI
 /// Stepper bound to an engine property. Its initialiser matches
 /// ``PropertySlider``'s, plus a required `step:`.
 struct PropertyStepper<T: MappedType & BinaryFloatingPoint>: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   let title: LocalizedStringResource
   let bounds: ClosedRange<T>
   let step: T
@@ -78,10 +80,16 @@ struct PropertyStepper<T: MappedType & BinaryFloatingPoint>: View {
       .minimumScaleFactor(0.85)
   }
 
+  /// Several blocks with different values show Mixed in place of a number.
+  private var mixedLabel: String? {
+    interactor.isMixed(selection ?? id, propertyBlock, property: property)
+      ? String(localized: .imgly.localized("ly_img_editor_sheet_layer_label_mixed")) : nil
+  }
+
   private var field: some View {
     NumberStepperField(
       value: binding, title: title, bounds: bounds,
-      step: step, unit: unit, decimals: decimals, valueLabel: valueLabel,
+      step: step, unit: unit, decimals: decimals, valueLabel: valueLabel ?? mixedLabel,
     ) { isEditing in
       // Called once per press, hold, typed edit, or VoiceOver adjustment, so
       // a hold adds one undo step.

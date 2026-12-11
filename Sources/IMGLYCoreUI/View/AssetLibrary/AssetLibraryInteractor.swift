@@ -55,10 +55,14 @@ import UIKit
     try await Self.uploadAsset(interactor: self, to: sourceID, asset: asset)
   }
 
-  static func uploadAsset(interactor: any AssetLibraryInteractor,
+  /// - Parameter engine: Draws the thumbnail of an SVG image, which the library tiles cannot decode. Without it, the
+  /// SVG file is the thumbnail.
+  static func uploadAsset(interactor: any AssetLibraryInteractor, engine: Engine? = nil,
                           to sourceID: String, asset: AssetUpload) async throws -> AssetResult {
     let assetResult = try asset()
-    let meta = try await getMeta(url: assetResult.url, blockKind: assetResult.blockKind, fillType: assetResult.fillType)
+    let meta = try await getMeta(
+      url: assetResult.url, blockKind: assetResult.blockKind, fillType: assetResult.fillType, engine: engine,
+    )
 
     // Use `assetID` from return value because the id could have been changed in `addAsset`/`onUpload`.
     let assetID = try await interactor.addAsset(
@@ -90,13 +94,13 @@ private struct SendableAVMetadataItem: @unchecked Sendable {
 }
 
 private func getMeta(url: URL, thumbURL: URL? = nil, blockKind: BlockKind,
-                     fillType: FillType? = nil) async throws -> AssetMeta {
+                     fillType: FillType? = nil, engine: Engine?) async throws -> AssetMeta {
   switch blockKind {
   case .key(.image), .key(.video):
     guard let fillType else {
       throw Error(errorDescription: "Could not retrieve `fillType` of uploaded asset.")
     }
-    let media = try await getMedia(url: url, thumbURL: thumbURL, fillType: fillType)
+    let media = try await getMedia(url: url, thumbURL: thumbURL, fillType: fillType, engine: engine)
     var meta: AssetMeta = [
       .uri: url.absoluteString,
       .thumbUri: media.thumbURL.absoluteString,
@@ -164,14 +168,23 @@ private struct UploadedMedia {
   let duration: TimeInterval?
 }
 
-private func getMedia(url: URL, thumbURL: URL?, fillType: FillType) async throws -> UploadedMedia {
+private func getMedia(url: URL, thumbURL: URL?, fillType: FillType, engine: Engine?) async throws -> UploadedMedia {
   switch fillType {
   case .image:
     let (data, _) = try await URLSession.shared.data(from: url)
-    guard let image = UIImage(data: data) else {
+    if let size = UIImage(data: data)?.size {
+      return .init(size: size, thumbURL: thumbURL ?? url, duration: nil)
+    }
+    // `UIImage` cannot read SVG, so its size comes from the SVG document, and the engine draws its thumbnail.
+    guard let size = svgImageSize(data) else {
       throw Error(errorDescription: "Unsupported image data.")
     }
-    return .init(size: image.size, thumbURL: thumbURL ?? url, duration: nil)
+    // Without a drawn thumbnail the tile shows an error, but the upload still adds the image.
+    var drawn: URL?
+    if thumbURL == nil, let engine {
+      drawn = try? await thumbnail(of: url, size: size, engine: engine)
+    }
+    return .init(size: size, thumbURL: thumbURL ?? drawn ?? url, duration: nil)
 
   case .video:
     let asset = AVURLAsset(url: url)
@@ -199,6 +212,32 @@ private func getMedia(url: URL, thumbURL: URL?, fillType: FillType) async throws
   default:
     throw Error(errorDescription: "Unsupported block type for upload.")
   }
+}
+
+/// A WebP preview of the image at `url`, drawn by `engine` on a hidden block of the scene, because the engine draws
+/// only blocks in the scene. The block is no child of a page, so the pages keep their children. It joins the scene only
+/// after its image loaded, so that an undo step taken meanwhile is unlikely to contain it.
+@MainActor
+private func thumbnail(of url: URL, size: CGSize, engine: Engine) async throws -> URL {
+  guard let scene = try engine.scene.get() else {
+    throw Error(errorDescription: "No scene to draw the thumbnail in.")
+  }
+  let block = try engine.block.create(.graphic)
+  defer { try? engine.block.destroy(block) }
+  // A block that the scope forbids to destroy would stay in the scene.
+  guard try engine.block.isAllowedByScope(block, key: "lifecycle/destroy") else {
+    throw Error(errorDescription: "The scene does not allow to destroy the thumbnail block.")
+  }
+  try engine.block.setVisible(block, visible: false)
+  try engine.block.setShape(block, shape: engine.block.createShape(.rect))
+  let fill = try engine.block.createFill(.image)
+  try engine.block.setFill(block, fill: fill)
+  try engine.block.setString(fill, property: "fill/image/imageFileURI", value: url.absoluteString)
+  try engine.block.setWidth(block, value: Float(size.width))
+  try engine.block.setHeight(block, value: Float(size.height))
+  try await engine.block.forceLoadResources([block])
+  try engine.block.appendChild(to: scene, child: block)
+  return try await engine.block.exportPreview(block).writeToUniqueCacheURL(for: .webP)
 }
 
 // MARK: - PhotoRoll

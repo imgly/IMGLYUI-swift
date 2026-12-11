@@ -95,6 +95,7 @@ extension FillColorImage {
 struct StrokeColorImage: View {
   let isEnabled: Bool
   @Binding var colors: [CGColor]
+  var multiColorStyle: FillColorImage.MultiColorStyle = .gradient
   @Environment(\.imglyDisplayColor) private var displayColor
 
   var body: some View {
@@ -107,7 +108,18 @@ struct StrokeColorImage: View {
         .scaleEffect(0.9)
       Image("custom.circle.circle.fill", bundle: .module)
         .foregroundStyle(.transparentColorPattern)
-      if isEnabled {
+      if isEnabled, multiColorStyle == .stripes, colors.count > 1 {
+        Image("custom.circle.circle.fill", bundle: .module)
+          .foregroundStyle(.clear)
+          .overlay {
+            HStack(spacing: 0) {
+              ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
+                Color(cgColor: displayColor(color))
+              }
+            }
+          }
+          .mask { Image("custom.circle.circle.fill", bundle: .module) }
+      } else if isEnabled {
         Image("custom.circle.circle.fill", bundle: .module)
           .foregroundStyle(.linearGradient(colors: colors.map { Color(cgColor: displayColor($0)) },
                                            startPoint: .leading, endPoint: .trailing))

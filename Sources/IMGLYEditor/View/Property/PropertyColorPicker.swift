@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct PropertyColorPicker: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   let title: LocalizedStringResource
   let supportsOpacity: Bool
   let property: Property

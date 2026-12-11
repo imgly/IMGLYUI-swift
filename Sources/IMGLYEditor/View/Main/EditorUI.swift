@@ -141,6 +141,8 @@ import SwiftUI
         // because they are sometimes ignored on iOS 18
         .preferredColorScheme(colorScheme)
         .environmentObject(interactor)
+        .environmentObject(interactor.selectedBlockState)
+        .environmentObject(interactor.selectionBox)
     }
     .imgly.errorAlert(isSheet: false)
     .modifier(ExportSheet(exportState: interactor.export))

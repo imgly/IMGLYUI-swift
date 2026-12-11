@@ -56,6 +56,7 @@ import Foundation
   case textParagraphSpacing = "text/paragraphSpacing"
   case textHyphens = "text/hyphens"
   case textLanguageTag = "text/languageTag"
+  case textWritingMode = "text/writingMode"
 
   case shapeStarPoints = "shape/star/points"
   case shapeStarInnerDiameter = "shape/star/innerDiameter"

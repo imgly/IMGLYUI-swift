@@ -31,11 +31,10 @@ extension Interactor {
         } else {
           try engine.block.getChildren(pageID).firstIndex { try engine.block.isAudioLike($0) }
         }
-        let audioBlocks = try engine.block.createAudiosFromVideo(
-          fill,
-          options: .init(keepTrimSettings: true, muteOriginalVideo: true),
+        let audioBlocks = try engine.block.separateAudio(
+          clip,
+          options: .init(parent: pageID, index: topAudioRowIndex, alwaysOnTop: true),
         )
-        let timeOffset = try engine.block.getTimeOffset(clip)
         let clipName = try engine.block.hasMetadata(clip, key: "name")
           ? engine.block.getMetadata(clip, key: "name")
           : ""
@@ -44,16 +43,6 @@ extension Interactor {
           ? String(localized: .imgly.localized("ly_img_editor_timeline_clip_audio_title"))
           : clipName
         for (index, audioBlock) in audioBlocks.enumerated() {
-          if let topAudioRowIndex {
-            try engine.block.insertChild(into: pageID, child: audioBlock, at: topAudioRowIndex + index)
-          } else {
-            try engine.block.appendChild(to: pageID, child: audioBlock)
-          }
-          // Keeps the audio out of the z-index reordering, like an audio clip added from the library.
-          try engine.block.setAlwaysOnTop(audioBlock, enabled: true)
-          try engine.block.setTimeOffset(audioBlock, offset: timeOffset)
-          // The engine names the block after the audio track, and the web timeline shows that name first.
-          try engine.block.setName(audioBlock, name: "")
           let name = audioBlocks.count > 1 ? "\(audioName) \(index + 1)" : audioName
           try engine.block.setMetadata(audioBlock, key: "name", value: name)
         }

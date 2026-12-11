@@ -8,6 +8,8 @@ import SwiftUI
 private let readoutSpacing: CGFloat = 16
 
 struct PropertySlider<T: MappedType & BinaryFloatingPoint>: View where T.Stride: BinaryFloatingPoint {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   let title: LocalizedStringResource
   let bounds: ClosedRange<T>
   let property: Property
@@ -230,7 +232,9 @@ struct PropertySlider<T: MappedType & BinaryFloatingPoint>: View where T.Stride:
 
   private var enginePropertyBody: some View {
     let currentValue = localValue ?? binding.wrappedValue
-    let text = displayText(for: currentValue)
+    let isMixed = localValue == nil && interactor.isMixed(selection ?? id, propertyBlock, property: property)
+    let text = isMixed ? String(localized: .imgly.localized("ly_img_editor_sheet_layer_label_mixed"))
+      : displayText(for: currentValue)
     return HStack(spacing: readoutSpacing) {
       slider
         .modifier(CenteredTrackFill(
@@ -238,7 +242,7 @@ struct PropertySlider<T: MappedType & BinaryFloatingPoint>: View where T.Stride:
           isActive: isCenteredRange && !Self.hasNativeNeutralValue,
         ))
         .accessibilityLabel(Text(title))
-        .accessibilityValue(Text(spokenText(for: currentValue)))
+        .accessibilityValue(Text(isMixed ? text : spokenText(for: currentValue)))
         .accessibilityAdjustableAction { direction in
           // `mapping(…)`, so the adjustment lands in `bounds` space.
           adjustForAccessibility(direction, value: mapping(binding, bounds))

@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct StrokeOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
 
@@ -19,7 +21,7 @@ struct StrokeOptions: View {
     guard let id, let engine = interactor.engine else { return 1 }
     let width = (try? engine.block.getFrameWidth(id)) ?? 0
     let height = (try? engine.block.getFrameHeight(id)) ?? 0
-    let strokeWidth = (try? engine.block.getStrokeWidth(id)) ?? 0
+    let strokeWidth = (try? engine.block.strokeWidthShown(id)) ?? 0
     return max(width, height, strokeWidth)
   }
 
@@ -36,6 +38,8 @@ struct StrokeOptions: View {
           step: designUnit.inputStep,
           property: .key(.strokeWidth),
           unit: designUnit.abbreviation,
+          setter: Interactor.Setter.strokeWidth(),
+          getter: Interactor.Getter.strokeWidth(),
         )
         PropertyPicker<StrokeStyle>(
           .imgly.localized("ly_img_editor_sheet_fill_stroke_label_style"),

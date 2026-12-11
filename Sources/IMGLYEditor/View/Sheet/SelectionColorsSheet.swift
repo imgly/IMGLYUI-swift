@@ -2,6 +2,8 @@ import SwiftUI
 @_spi(Internal) import IMGLYCoreUI
 
 struct SelectionColorsSheet: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
 
   @State var selectionColors = SelectionColors()

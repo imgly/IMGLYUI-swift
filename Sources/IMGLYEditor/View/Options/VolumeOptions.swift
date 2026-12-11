@@ -3,6 +3,8 @@ import SwiftUI
 @_spi(Internal) import IMGLYCoreUI
 
 struct VolumeOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject var interactor: Interactor
   @Environment(\.imglySelection) var id
 

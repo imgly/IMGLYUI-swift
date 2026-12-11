@@ -22,7 +22,6 @@ extension CameraError: LocalizedError {
 
 /// The internal error state to be displayed the error screen.
 enum CameraCaptureError: Error, Equatable {
-  case captureError(String)
   case unknownCaptureError
   case imglyEngineError(String)
   case permissionsMissing
@@ -39,8 +38,6 @@ enum CameraCaptureError: Error, Equatable {
 extension CameraCaptureError: LocalizedError {
   var errorDescription: String? {
     switch self {
-    case let .captureError(localizedDescription):
-      localizedDescription
     case .unknownCaptureError:
       "Camera recording is not working properly."
     case let .imglyEngineError(localizedDescription):

@@ -57,7 +57,9 @@ public extension Timeline.Buttons {
   ///   - isEnabled: Whether the button is enabled. By default it always is.
   /// - Returns: The created button.
   static func addClip(
-    @Timeline.AddClipOptionsBuilder options: @escaping Timeline.AddClipOptions = { _ in [.camera(), .library()] },
+    @Timeline.AddClipOptionsBuilder options: @escaping Timeline.AddClipOptions = { _ in
+      [.camera(), .library(), .videoProject()]
+    },
     title: Timeline.ItemContext.To<any View>? = nil,
     icon: Timeline.ItemContext.To<any View>? = nil,
     isEnabled: @escaping Timeline.ItemContext.To<Bool> = { _ in true },

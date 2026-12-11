@@ -3,9 +3,10 @@ import SwiftUI
 struct NoColorButton: View {
   let name: LocalizedStringKey = "None"
   @Binding var isEnabled: Bool
+  var isPartlyEnabled = false
 
   private var isSelected: Bool {
-    !isEnabled
+    !isEnabled && !isPartlyEnabled
   }
 
   var body: some View {
@@ -27,6 +28,7 @@ struct NoColorButton: View {
       .font(.title)
     }
     .accessibilityLabel(name)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 }
 

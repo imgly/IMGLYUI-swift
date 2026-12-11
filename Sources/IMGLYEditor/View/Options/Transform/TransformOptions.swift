@@ -87,7 +87,7 @@ struct TransformOptions<Item: View>: View {
             if mode != .crop, !isForceCropActive {
               HStack {
                 Image("custom.arrow.down.left.and.arrow.up.right", bundle: .module)
-                Text("\(Int(dimensions.width)) × \(Int(dimensions.height)) \(dimensions.designUnit.abbreviation)")
+                Text(sizeLabel(dimensions))
                   .clipShape(Rectangle())
               }
               .font(.subheadline)
@@ -97,6 +97,7 @@ struct TransformOptions<Item: View>: View {
                 viewModel.alertPresented = true
               }
               .accessibilityLabel("Dimensions")
+              .accessibilityValue(sizeLabel(dimensions))
               .accessibilityAddTraits(.isButton)
             }
             Divider()
@@ -111,6 +112,14 @@ struct TransformOptions<Item: View>: View {
         .modifier(EndsAtVerticalToolbar())
       }
     }
+  }
+
+  /// The size of each page, with Mixed for a side whose pages differ.
+  private func sizeLabel(_ dimensions: PageDimensions) -> String {
+    let mixed = String(localized: .imgly.localized("ly_img_editor_sheet_crop_label_mixed"))
+    let width = dimensions.pageWidth.map { "\(Int($0))" } ?? mixed
+    let height = dimensions.pageHeight.map { "\(Int($0))" } ?? mixed
+    return "\(width) × \(height) \(dimensions.designUnit.abbreviation)"
   }
 
   @ViewBuilder func groupItem(_ id: String) -> some View {

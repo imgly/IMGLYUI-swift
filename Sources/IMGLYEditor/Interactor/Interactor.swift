@@ -1,5 +1,6 @@
 import Combine
 import CoreMedia
+import Foundation
 @_spi(Internal) import IMGLYCore
 @_spi(Internal) import IMGLYCoreUI
 import IMGLYEngine
@@ -41,7 +42,10 @@ import SwiftUI
   var fontUploadTask: Task<Void, Never>?
 
   @Published @_spi(Internal) public private(set) var isCreating = true
-  @Published private(set) var viewMode = EditorViewMode.edit
+  @Published private(set) var viewMode = EditorViewMode.edit {
+    didSet { viewModeChanged(oldValue) }
+  }
+
   var isPreviewMode: Bool {
     viewMode == .preview
   }
@@ -91,7 +95,6 @@ import SwiftUI
 
   struct Selection: Equatable {
     let blocks: [BlockID]
-    let boundingBox: CGRect
   }
 
   @Published var verticalSizeClass: UserInterfaceSizeClass?
@@ -143,6 +146,8 @@ import SwiftUI
   }
 
   @Published @_spi(Internal) public var selectionColors = SelectionColors()
+  let selectedBlockState = SelectedBlockState()
+  let selectionBox = SelectionBox()
   @Published private(set) var selection: Selection? {
     didSet { selectionChanged(oldValue) }
   }
@@ -161,6 +166,7 @@ import SwiftUI
   @Published var isCameraSheetShown = false
   @Published var isSystemCameraShown = false
   @Published var isImagePickerShown = false
+  @Published var isSceneFileImporterShown = false
 
   @Published var isLoopingPlaybackEnabled = true
   @Published var isSelectionVisible = true
@@ -260,7 +266,15 @@ import SwiftUI
   var isCanvasActionEnabled: Bool {
     !isCreating && !sheet
       .isPresented && editMode == .transform && isSelectionVisible && sheetContentForSelection != .page &&
-      timelineProperties.selectedClip?.clipType != .voiceOver
+      !isPageSliceSelected && timelineProperties.selectedClip?.clipType != .voiceOver
+  }
+
+  /// The engine refuses to arrange a page slice, so a page slice gets no canvas menu, as a page does.
+  private var isPageSliceSelected: Bool {
+    guard let engine, let blocks = selection?.blocks else {
+      return false
+    }
+    return blocks.contains { (try? engine.block.getType($0)) == BlockType.pageSlice.rawValue }
   }
 
   var sheetContentForSelection: SheetContent? {
@@ -306,7 +320,17 @@ import SwiftUI
     return CGFloat(rotation)
   }
 
+  /// Whether a canvas gesture runs, see ``isGestureActive(_:)``.
+  private var isGestureRunning = false
+  /// Whether a selected block changed while the gesture ran, so its end refreshes the interactor's observers.
+  private var selectedBlockChangedDuringGesture = false
+
   func isGestureActive(_ started: Bool) {
+    isGestureRunning = started
+    if !started, selectedBlockChangedDuringGesture {
+      selectedBlockChangedDuringGesture = false
+      objectWillChange.send()
+    }
     guard let engine else {
       return
     }
@@ -412,6 +436,13 @@ import SwiftUI
     assetSourceUpdatedTask?.cancel()
     blockStateTask?.cancel()
     pageThumbnails.shutDown()
+    // A sheet's content closure can capture the dock's context, which holds the engine and this interactor, so a
+    // sheet whose dismissal never reported keeps both alive. SwiftUI calls this while it removes the editor's views,
+    // so the published write waits for the next main-actor turn, otherwise Swift aborts on an exclusivity conflict.
+    nextSheet = nil
+    Task { @MainActor [weak self] in
+      self?.sheet = SheetState()
+    }
     _engine = nil
     isSceneLoaded = false
     timelineProperties.timeline = nil
@@ -424,6 +455,10 @@ import SwiftUI
 
   // The optional _engine instance allows to control the deinitialization.
   private var _engine: Engine?
+
+  /// The audio context of the editor engine. `.none` has no audio output device, so playback never starts one on the
+  /// main thread, which blocked for minutes in the simulator.
+  static var engineAudioContext = Engine.AudioContext.auto
 
   private var previousEditMode: EditMode?
   /// Preview mode sets its own zoom, so the first resize after it re-fits the page like a default zoom.
@@ -465,12 +500,14 @@ import SwiftUI
 // MARK: - Block queries
 
 extension Interactor {
-  private func block<T>(_ id: BlockID?, _ query: (@MainActor (BlockID) throws -> T)?) -> T? {
+  // The query gets the block API, not a method reference on it, so the compiler can check its isolation.
+  private func block(_ id: BlockID?, _ query: (BlockAPI, BlockID) throws -> Bool) -> Bool? {
     guard let engine, let id, engine.block.isValid(id) else {
       return nil
     }
     do {
-      return try query?(id)
+      // The lead block of several blocks supports a property only while every edited block supports it.
+      return try blocks(for: id).allSatisfy { try query(engine.block, $0) }
     } catch {
       handleErrorWithTask(error)
       return nil
@@ -483,11 +520,11 @@ extension Interactor {
   }
 
   func canBringForward(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.canBringForward) ?? false
+    block(id) { try $0.canBringForward($1) } ?? false
   }
 
   func canBringBackward(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.canBringBackward) ?? false
+    block(id) { try $0.canBringBackward($1) } ?? false
   }
 
   /// Whether the page overview's Move Up or Move Down applies to `page`.
@@ -512,44 +549,44 @@ extension Interactor {
   }
 
   func supportsFill(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.supportsFill) ?? false
+    block(id) { try $0.supportsFill($1) } ?? false
   }
 
   func supportsStroke(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.supportsStroke) ?? false
+    block(id) { try $0.supportsStroke($1) } ?? false
   }
 
   func supportsBackground(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.supportsBackgroundColor) ?? false
+    block(id) { try $0.supportsBackgroundColor($1) } ?? false
   }
 
   func supportsOpacity(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.supportsOpacity) ?? false
+    block(id) { try $0.supportsOpacity($1) } ?? false
   }
 
   func supportsBlendMode(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.supportsBlendMode) ?? false
+    block(id) { try $0.supportsBlendMode($1) } ?? false
   }
 
   func supportsBlur(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.supportsBlur) ?? false
+    block(id) { try $0.supportsBlur($1) } ?? false
   }
 
   func supportsCrop(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.supportsCrop) ?? false
+    block(id) { try $0.supportsCrop($1) } ?? false
   }
 
   func canRevertToOriginalRatio(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.canRevertToOriginalRatio) ?? false
+    block(id) { try $0.canRevertToOriginalRatio($1) } ?? false
   }
 
   func canResetCrop(_ id: BlockID?, initialCropTranslationX: Float, initialCropTranslationY: Float) -> Bool {
-    block(id) { [self] in
-      try engine?.block.canResetCrop(
-        $0,
+    block(id) {
+      try $0.canResetCrop(
+        $1,
         initialCropTranslationX: initialCropTranslationX,
         initialCropTranslationY: initialCropTranslationY,
-      ) ?? false
+      )
     } ?? false
   }
 
@@ -572,7 +609,7 @@ extension Interactor {
   }
 
   func canPaintStrokeWithFill(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.canPaintStrokeWithFill) ?? false
+    block(id) { try $0.canPaintStrokeWithFill($1) } ?? false
   }
 
   func isColorFill(_ id: DesignBlockID?) -> Bool {
@@ -580,11 +617,11 @@ extension Interactor {
   }
 
   func isLineOrigin(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.isLineOrigin) ?? false
+    block(id) { try $0.isLineOrigin($1) } ?? false
   }
 
   func isVisibleAtCurrentPlaybackTime(_ id: BlockID?) -> Bool {
-    block(id, engine?.block.isVisibleAtCurrentPlaybackTime) ?? false
+    block(id) { try $0.isVisibleAtCurrentPlaybackTime($1) } ?? false
   }
 }
 
@@ -625,25 +662,24 @@ extension Interactor {
     }
   }
 
-  /// The text range these run-level APIs should target: the whole block (`nil`) for captions — so the engine
-  /// registers the caption-track sync and the change fans out to every caption — or the effective (cursor)
-  /// range for regular text.
-  private static func textPropertyRange(_ engine: Engine, _ block: DesignBlockID) throws -> Range<String.Index>? {
-    if try engine.block.getType(block) == BlockType.caption.rawValue {
-      return nil
-    }
-    return try engine.block.effectiveTextRange(block)
+  /// The distinct ``BlockAPI/textStyleTarget(_:)`` of `blocks`. A toggle that runs twice on one linked text set
+  /// undoes itself, so each target appears once.
+  private static func textStyleTargets(
+    _ engine: Engine,
+    _ blocks: [DesignBlockID],
+  ) throws -> [(block: DesignBlockID, range: Range<String.Index>?)] {
+    var seen = Set<DesignBlockID>()
+    return try blocks.map { try engine.block.textStyleTarget($0) }.filter { seen.insert($0.block).inserted }
   }
 
   func bindBoldToggle(_ id: BlockID?) -> Binding<TextProperty?> {
     let raw: Binding<TextProperty?> = bind(id, default: nil as TextProperty?) { engine, block -> TextProperty? in
-      let range = try Self.textPropertyRange(engine, block)
-      guard try engine.block.canToggleBoldFont(block, in: range) else { return nil }
-      return try engine.block.isBoldFont(block, in: range) ? .bold : .inactive
+      let (target, range) = try engine.block.textStyleTarget(block)
+      guard try engine.block.canToggleBoldFont(target, in: range) else { return nil }
+      return try engine.block.isBoldFont(target, in: range) ? .bold : .inactive
     } setter: { engine, blocks, _, completion in
-      try blocks.forEach {
-        let range = try Self.textPropertyRange(engine, $0)
-        try engine.block.toggleBoldFont($0, in: range)
+      for (target, range) in try Self.textStyleTargets(engine, blocks) {
+        try engine.block.toggleBoldFont(target, in: range)
       }
       let didChange = !blocks.isEmpty
       return try (completion?(engine, blocks, didChange) ?? false) || didChange
@@ -653,13 +689,12 @@ extension Interactor {
 
   func bindItalicToggle(_ id: BlockID?) -> Binding<TextProperty?> {
     let raw: Binding<TextProperty?> = bind(id, default: nil as TextProperty?) { engine, block -> TextProperty? in
-      let range = try Self.textPropertyRange(engine, block)
-      guard try engine.block.canToggleItalicFont(block, in: range) else { return nil }
-      return try engine.block.isItalicFont(block, in: range) ? .italic : .inactive
+      let (target, range) = try engine.block.textStyleTarget(block)
+      guard try engine.block.canToggleItalicFont(target, in: range) else { return nil }
+      return try engine.block.isItalicFont(target, in: range) ? .italic : .inactive
     } setter: { engine, blocks, _, completion in
-      try blocks.forEach {
-        let range = try Self.textPropertyRange(engine, $0)
-        try engine.block.toggleItalicFont($0, in: range)
+      for (target, range) in try Self.textStyleTargets(engine, blocks) {
+        try engine.block.toggleItalicFont(target, in: range)
       }
       let didChange = !blocks.isEmpty
       return try (completion?(engine, blocks, didChange) ?? false) || didChange
@@ -681,16 +716,15 @@ extension Interactor {
 
   func bindLetterCase(_ id: BlockID?) -> Binding<TextCase?> {
     bind(id, default: nil as TextCase?) { engine, block -> TextCase? in
-      let range = try Self.textPropertyRange(engine, block)
-      return try engine.block.getTextCases(block, in: range).first ?? .normal
+      let (target, range) = try engine.block.textStyleTarget(block)
+      return try engine.block.getTextCases(target, in: range).first ?? .normal
     } setter: { engine, blocks, value, completion in
       guard let value else { return false }
       var didChange = false
-      for block in blocks {
-        let range = try Self.textPropertyRange(engine, block)
-        let isUniform = try engine.block.getTextCases(block, in: range).allSatisfy { $0 == value }
+      for (target, range) in try Self.textStyleTargets(engine, blocks) {
+        let isUniform = try engine.block.getTextCases(target, in: range).allSatisfy { $0 == value }
         guard !isUniform else { continue }
-        try engine.block.setTextCase(block, textCase: value, in: range)
+        try engine.block.setTextCase(target, textCase: value, in: range)
         didChange = true
       }
       return try (completion?(engine, blocks, didChange) ?? false) || didChange
@@ -699,20 +733,99 @@ extension Interactor {
 
   func bindScriptStyle(_ id: BlockID?) -> Binding<ScriptStyle?> {
     bind(id, default: nil as ScriptStyle?) { engine, block -> ScriptStyle? in
-      let range = try Self.textPropertyRange(engine, block)
-      return try engine.block.getTextScriptStyles(block, in: range).first ?? .normal
+      let (target, range) = try engine.block.textStyleTarget(block)
+      return try engine.block.getTextScriptStyles(target, in: range).first ?? .normal
     } setter: { engine, blocks, value, completion in
       guard let value else { return false }
       var didChange = false
-      for block in blocks {
-        let range = try Self.textPropertyRange(engine, block)
-        let isUniform = try engine.block.getTextScriptStyles(block, in: range).allSatisfy { $0 == value }
+      for (target, range) in try Self.textStyleTargets(engine, blocks) {
+        let isUniform = try engine.block.getTextScriptStyles(target, in: range).allSatisfy { $0 == value }
         guard !isUniform else { continue }
-        try engine.block.setTextScriptStyle(block, scriptStyle: value, in: range)
+        try engine.block.setTextScriptStyle(target, scriptStyle: value, in: range)
         didChange = true
       }
       return try (completion?(engine, blocks, didChange) ?? false) || didChange
     }
+  }
+
+  /// Whether the effective text range has more than one horizontal scale, so the stepper shows no single value.
+  func hasMixedTextHorizontalScales(_ id: BlockID?) -> Bool {
+    guard let engine, let id, let target = try? engine.block.textStyleTarget(id) else { return false }
+    return ((try? engine.block.getTextHorizontalScales(target.block, in: target.range).count) ?? 0) > 1
+  }
+
+  /// The highlight colors of the range that a swatch draws. A spot color has no `CGColor`, so a swatch leaves it out.
+  func textHighlightColors(_ id: BlockID?) -> [CGColor] {
+    guard let id else { return [] }
+    return get(id) { engine, block in
+      try Self.textHighlightColors(engine, block).compactMap(\.cgColor)
+    } ?? []
+  }
+
+  /// Whether every character of the range has its highlight on. Setting turns the highlight of the range on or off,
+  /// and keeps its color.
+  func bindTextHighlightEnabled(_ id: BlockID?) -> Binding<Bool> {
+    bind(id, default: false) { engine, block in
+      try Self.textHighlightEnabled(engine, block) == [true]
+    } setter: { engine, blocks, isEnabled, completion in
+      var didChange = false
+      for (target, range) in try Self.textStyleTargets(engine, blocks) {
+        guard try engine.block.getTextBackgroundColorEnabled(target, in: range) != [isEnabled] else { continue }
+        try engine.block.setTextBackgroundColorEnabled(target, enabled: isEnabled, in: range)
+        didChange = true
+      }
+      return try (completion?(engine, blocks, didChange) ?? false) || didChange
+    }
+  }
+
+  /// Whether only some characters of the range have their highlight on.
+  func isTextHighlightPartlyEnabled(_ id: BlockID?) -> Bool {
+    guard let id else { return false }
+    return get(id) { engine, block in
+      try Self.textHighlightEnabled(engine, block).count > 1
+    } ?? false
+  }
+
+  /// The highlight colors of the range, also of characters whose highlight is off. Visible colors come first, so the
+  /// color well of a partly highlighted range shows its highlight. A spot highlight has no `CGColor`, so a range with
+  /// only spot highlights reads as no color, which the picker writes back as no change. Setting applies the first color
+  /// to the range and turns its highlight on.
+  func bindTextHighlightColors(_ id: BlockID?) -> Binding<[CGColor]> {
+    bind(id, default: [], getter: { engine, block -> [CGColor] in
+      let colors = try Self.textHighlightColors(engine, block).compactMap(\.cgColor)
+      return colors.filter { $0.alpha > 0 } + colors.filter { $0.alpha == 0 }
+    }, setter: { engine, blocks, value, completion in
+      guard let first = value.first else { return false }
+      let didChange = try Self.setTextHighlight(engine, blocks, cgColor: first)
+      return try (completion?(engine, blocks, didChange) ?? false) || didChange
+    }, completion: nil)
+  }
+
+  private static func textHighlightColors(_ engine: Engine, _ block: DesignBlockID) throws -> [Color] {
+    let (target, range) = try engine.block.textStyleTarget(block)
+    return try engine.block.getTextBackgroundColors(target, in: range)
+  }
+
+  private static func textHighlightEnabled(_ engine: Engine, _ block: DesignBlockID) throws -> [Bool] {
+    let (target, range) = try engine.block.textStyleTarget(block)
+    return try engine.block.getTextBackgroundColorEnabled(target, in: range)
+  }
+
+  /// Writes `cgColor` to the range and turns its highlight on. The picker writes back the `CGColor` that it read, so a
+  /// stored color with that `CGColor` is written instead and keeps its color space. A range is unchanged only while
+  /// every character has its highlight on with that color, otherwise a tap on the kept color after None does nothing.
+  private static func setTextHighlight(_ engine: Engine, _ blocks: [DesignBlockID], cgColor: CGColor) throws -> Bool {
+    guard let picked = Color(cgColor: cgColor) else { return false }
+    var didChange = false
+    for (target, range) in try textStyleTargets(engine, blocks) {
+      let colors = try engine.block.getTextBackgroundColors(target, in: range)
+      let color = colors.first { isUnchanged($0, color: picked, cgColor: cgColor) } ?? picked
+      let isOn = try engine.block.getTextBackgroundColorEnabled(target, in: range) == [true]
+      guard !isOn || colors != [color] else { continue }
+      try engine.block.setTextBackgroundColor(target, color: color, in: range)
+      didChange = true
+    }
+    return didChange
   }
 
   /// Inserts a soft hyphen (U+00AD) at the text cursor, replacing the selection, and puts the cursor after it.
@@ -764,14 +877,13 @@ extension Interactor {
     toggle: @escaping @MainActor (Engine, DesignBlockID, Range<String.Index>?) throws -> Void,
   ) -> Binding<TextProperty?> {
     let raw: Binding<TextProperty?> = bind(id, default: nil as TextProperty?) { engine, block -> TextProperty? in
-      let range = try Self.textPropertyRange(engine, block)
-      let decorations = try engine.block.getTextDecorations(block, in: range)
+      let (target, range) = try engine.block.textStyleTarget(block)
+      let decorations = try engine.block.getTextDecorations(target, in: range)
       let allDecorated = !decorations.isEmpty && decorations.allSatisfy { $0.line.contains(line) }
       return allDecorated ? property : .inactive
     } setter: { engine, blocks, _, completion in
-      try blocks.forEach {
-        let range = try Self.textPropertyRange(engine, $0)
-        try toggle(engine, $0, range)
+      for (target, range) in try Self.textStyleTargets(engine, blocks) {
+        try toggle(engine, target, range)
       }
       let didChange = !blocks.isEmpty
       return try (completion?(engine, blocks, didChange) ?? false) || didChange
@@ -877,7 +989,8 @@ extension Interactor {
       guard let id else {
         return
       }
-      _ = self.set([id], propertyBlock, property: property, value: value, setter: setter, completion: completion)
+      _ = self.set(self.blocks(for: id, propertyBlock), propertyBlock, property: property, value: value,
+                   setter: setter, completion: completion)
     }
   }
 
@@ -896,7 +1009,7 @@ extension Interactor {
       guard let id else {
         return
       }
-      _ = self.set([id], value: value, setter: setter, completion: completion)
+      _ = self.set(self.blocks(for: id), value: value, setter: setter, completion: completion)
     }
   }
 
@@ -908,7 +1021,8 @@ extension Interactor {
                            setter: @escaping PropertySetter<T> = Setter.set(),
                            completion: PropertyCompletion? = Completion.addUndoStep) -> Binding<T?> {
     .init {
-      guard let id else {
+      // Several blocks with different values show no value, so the control can show Mixed.
+      guard let id, !self.isMixed(id, propertyBlock, property: property) else {
         return nil
       }
       return self.get(id, propertyBlock, property: property, getter: getter)
@@ -916,7 +1030,8 @@ extension Interactor {
       guard let value, let id else {
         return
       }
-      _ = self.set([id], propertyBlock, property: property, value: value, setter: setter, completion: completion)
+      _ = self.set(self.blocks(for: id, propertyBlock), propertyBlock, property: property, value: value,
+                   setter: setter, completion: completion)
     }
   }
 
@@ -935,7 +1050,7 @@ extension Interactor {
       guard let value, let id else {
         return
       }
-      _ = self.set([id], value: value, setter: setter, completion: completion)
+      _ = self.set(self.blocks(for: id), value: value, setter: setter, completion: completion)
     }
   }
 
@@ -966,6 +1081,14 @@ extension Interactor {
       }
     }
 
+    /// Reads the first horizontal scale of the effective text range in percent. The engine stores a factor.
+    static func textHorizontalScalePercent() -> Interactor.PropertyGetter<Float> {
+      { engine, block, _, _ in
+        let (target, range) = try engine.block.textStyleTarget(block)
+        return try (engine.block.getTextHorizontalScales(target, in: range).first ?? 1) * 100
+      }
+    }
+
     /// Reads the size the text is laid out at. A caption keeps its size in its text runs, and the engine
     /// reads a run's size in preference to the block property, so the property on its own reports a stale
     /// value. Empty text has no runs to read, so it falls back to the property.
@@ -973,6 +1096,15 @@ extension Interactor {
       { engine, block, propertyBlock, property in
         try engine.block.getTextFontSizes(block).first
           ?? engine.block.get(block, propertyBlock, property: property)
+      }
+    }
+
+    /// Reads the line height of the first paragraph at the text cursor, or of the first paragraph outside text
+    /// editing. A paragraph can have its own line height, which `text/lineHeight` does not report.
+    static func textLineHeight() -> Interactor.PropertyGetter<Float> {
+      { engine, block, _, _ in
+        let paragraphs = try engine.block.getTextParagraphIndices(block, in: engine.block.getTextCursorRange())
+        return try engine.block.getTextLineHeight(block, paragraphIndex: paragraphs.first ?? 0)
       }
     }
   }
@@ -1015,6 +1147,21 @@ extension Interactor {
       }
     }
 
+    /// Writes a percent as a horizontal scale factor to the effective text range. The scale is a text-run
+    /// attribute with no block property, so a property write does not reach it.
+    static func textHorizontalScalePercent() -> Interactor.PropertySetter<Float> {
+      { engine, blocks, _, _, value, completion in
+        let scale = value / 100
+        var didChange = false
+        for (target, range) in try Interactor.textStyleTargets(engine, blocks) {
+          guard try engine.block.getTextHorizontalScales(target, in: range) != [scale] else { continue }
+          try engine.block.setTextHorizontalScale(target, scale: scale, in: range)
+          didChange = true
+        }
+        return try (completion?(engine, blocks, didChange) ?? false) || didChange
+      }
+    }
+
     /// Writes the size through the text API instead of the block property. A caption's size lives in its
     /// text runs, which the engine reads in preference to `text/fontSize`, so a property write leaves the
     /// caption looking unchanged. Passing no subrange updates the runs, the block property and the
@@ -1025,6 +1172,31 @@ extension Interactor {
         for block in blocks {
           guard try engine.block.getTextFontSizes(block).first != value else { continue }
           try engine.block.setTextFontSize(block, fontSize: value)
+          didChange = true
+        }
+        return try (completion?(engine, blocks, didChange) ?? false) || didChange
+      }
+    }
+
+    /// Writes the line height to the paragraphs at the text cursor, or to every paragraph outside text editing. A
+    /// write of `text/lineHeight` leaves a paragraph with its own line height unchanged.
+    static func textLineHeight() -> Interactor.PropertySetter<Float> {
+      { engine, blocks, _, _, value, completion in
+        let cursorRange = try engine.block.getTextCursorRange()
+        var didChange = false
+        for block in blocks {
+          let paragraphs = try engine.block.getTextParagraphIndices(block, in: cursorRange)
+          guard try paragraphs.contains(where: {
+            try engine.block.getTextLineHeight(block, paragraphIndex: $0) != value
+          }) else { continue }
+          if cursorRange == nil {
+            // Without a paragraph index, the engine also clears each paragraph's own line height.
+            try engine.block.setTextLineHeight(block, lineHeight: value)
+          } else {
+            for paragraph in paragraphs {
+              try engine.block.setTextLineHeight(block, lineHeight: value, paragraphIndex: paragraph)
+            }
+          }
           didChange = true
         }
         return try (completion?(engine, blocks, didChange) ?? false) || didChange
@@ -1084,7 +1256,8 @@ extension Interactor {
       return false
     }
     do {
-      return try engine.block.isAllowedByScope(id, scope: .init(scope))
+      // The lead block of several blocks allows a change only while every edited block allows it.
+      return try blocks(for: id).allSatisfy { try engine.block.isAllowedByScope($0, scope: .init(scope)) }
     } catch {
       handleErrorWithTask(error)
       return false
@@ -1092,12 +1265,27 @@ extension Interactor {
   }
 
   /// Whether the block's text is laid out on a path. The engine lays out text on a path as a
-  /// single line, so multi-line options (list style, line height, paragraph spacing, frame
-  /// behavior and clipping) have no effect and are disabled.
+  /// single line, so multi-line options (Justify, list style, line height, paragraph spacing,
+  /// frame behavior and clipping) have no effect and are disabled.
   func isTextOnPath(_ id: BlockID?) -> Bool {
     guard let id else { return false }
     return get(id) { engine, block in
       try engine.block.getTextOnPath(block) != nil
+    } ?? false
+  }
+
+  func hasTextDesign(_ id: BlockID?) -> Bool {
+    guard let id else { return false }
+    return get(id) { engine, block in
+      try engine.block.getType(block) == DesignBlockType.text.rawValue &&
+        !engine.block.getString(block, property: "text/designPreset").isEmpty
+    } ?? false
+  }
+
+  func hasTextArtwork(_ id: BlockID?) -> Bool {
+    guard let id else { return false }
+    return get(id) { engine, block in
+      try engine.block.getType(block) == DesignBlockType.text.rawValue && engine.block.getTextArtwork(block) != nil
     } ?? false
   }
 
@@ -1223,7 +1411,7 @@ extension Interactor: AssetLibraryInteractor {
 
   @_spi(Internal) public func uploadAsset(to sourceID: String, asset: AssetUpload) async throws -> AssetResult {
     do {
-      let asset = try await Self.uploadAsset(interactor: self, to: sourceID, asset: asset)
+      let asset = try await Self.uploadAsset(interactor: self, engine: engine, to: sourceID, asset: asset)
       if !isAddingCameraRecording {
         assetTapped(sourceID: sourceID, asset: asset)
       }
@@ -1250,6 +1438,15 @@ extension Interactor: AssetLibraryInteractor {
       defer { isAddingAsset = false }
       do {
         if sheet.isReplacing, let id = selection?.blocks.first {
+          if sourceID == "ly.img.text.designs" {
+            do {
+              try await engine.asset.applyToBlock(sourceID: sourceID, assetResult: asset, block: id)
+              try engine.editor.addUndoStep()
+            } catch let error as EngineError where error.catalogCode == .asyncOperationCancelled {
+              return
+            }
+            return
+          }
           let oldDuration = try engine.block.getDuration(id)
 
           // If replacing GIFs/looping videos with non-looping videos
@@ -1311,11 +1508,21 @@ extension Interactor: AssetLibraryInteractor {
           }
         } else {
           let addToBackgroundTrack = sheet.content == .clip
+          let parent = sourceID == "ly.img.text.designs" ? try engine.scene.getCurrentPage() : nil
+          let placement = AssetPlacement(parent: parent)
 
-          if let id = try await engine.asset.apply(sourceID: sourceID, assetResult: asset) {
+          if let id = try await engine.asset.apply(sourceID: sourceID, assetResult: asset, placement: placement) {
             guard let pageID = try engine.scene.getCurrentPage() else { return }
+            // The layout can finish after a page switch. Keep the engine's original placement in that case.
+            if sourceID == "ly.img.text.designs", try engine.block.getParent(id) != pageID {
+              if let label = asset.label {
+                try engine.block.setMetadata(id, key: "name", value: label)
+              }
+              return
+            }
 
             let minClipDuration: TimeInterval = 1
+            var placementOffset = SIMD2<Float>.zero
 
             if addToBackgroundTrack {
               createBackgroundTrackIfNeeded()
@@ -1336,7 +1543,7 @@ extension Interactor: AssetLibraryInteractor {
             } else {
               // Append to page
               try engine.block.appendChild(to: pageID, child: id)
-              try updateCamera(id)
+              placementOffset = try placeAddedBlock(id)
 
               // Set time properties — harmless for design blocks (properties stored but not used)
               let playbackTime = try engine.block.getPlaybackTime(pageID)
@@ -1392,7 +1599,7 @@ extension Interactor: AssetLibraryInteractor {
               try engine.block.setPositionY(id, value: 5)
             }
             if !addToBackgroundTrack {
-              placeAgainAfterFontsLoad(id, on: pageID)
+              placeAgainAfterFontsLoad(id, on: pageID, offset: placementOffset)
             }
           }
         }
@@ -1404,7 +1611,7 @@ extension Interactor: AssetLibraryInteractor {
 
   /// A text measures with a fallback font until its own font loads, so the editor shows the block at once and centers
   /// it again with its final size. Any change that the user makes before, or a page change, keeps the block in place.
-  private func placeAgainAfterFontsLoad(_ id: DesignBlockID, on page: DesignBlockID) {
+  private func placeAgainAfterFontsLoad(_ id: DesignBlockID, on page: DesignBlockID, offset: SIMD2<Float>) {
     guard let placed = try? position(of: id) else { return }
     let changesBefore = historyChanges
     Task {
@@ -1427,7 +1634,7 @@ extension Interactor: AssetLibraryInteractor {
           try engine.block.setPositionX(id, value: 15)
           try engine.block.setPositionY(id, value: 5)
         } else {
-          try centerOnVisiblePage(id)
+          try centerOnVisiblePage(id, offset: offset)
         }
       } catch {
         handleError(error)
@@ -1453,20 +1660,29 @@ extension Interactor: AssetLibraryInteractor {
     return true
   }
 
-  private func updateCamera(_ id: DesignBlockID) throws {
-    guard let engine else { return }
-    let pageWidth = try centerOnVisiblePage(id)
+  /// Centers an added `id` on the part of the page that the screen shows, with a random offset of up to 8 % of that
+  /// part, as the engine's default placement does, so that blocks added one after another do not stack. Returns the
+  /// offset as a fraction of the shown part.
+  func placeAddedBlock(_ id: DesignBlockID) throws -> SIMD2<Float> {
+    guard let engine else { return .zero }
     let camera = try engine.getCamera()
     let pixelRatio: Float = try engine.block.get(camera, property: .key(.cameraPixelRatio))
     let cameraWidth: Float = try engine.block.get(camera, property: .key(.cameraResolutionWidth)) / pixelRatio
+    let pageWidth = try Float(engine.block.getScreenSpaceBoundingBox(containing: [engine.getPage(page)]).width)
+    // Scale before the centering, otherwise the offset is clamped to the size before the scale.
     if pageWidth > cameraWidth {
       try engine.block.scale(id, to: cameraWidth / pageWidth, anchorX: 0.5, anchorY: 0.5)
     }
+    let offset = SIMD2<Float>.random(in: -0.08 ... 0.08)
+    try centerOnVisiblePage(id, offset: offset)
+    return offset
   }
 
-  /// Centers `id` on the part of the current page that the screen shows, and returns the page's width on the screen.
-  @discardableResult private func centerOnVisiblePage(_ id: DesignBlockID) throws -> Float {
-    guard let engine else { return 0 }
+  /// Centers `id` on the part of the current page that the screen shows, moved by `offset` times the size of that part.
+  /// The offset shrinks so that `id` stays inside the shown part, and a block larger than the shown part stays
+  /// centered.
+  private func centerOnVisiblePage(_ id: DesignBlockID, offset: SIMD2<Float>) throws {
+    guard let engine else { return }
     let camera = try engine.getCamera()
     let width = try engine.block.getFrameWidth(id)
     let height = try engine.block.getFrameHeight(id)
@@ -1477,19 +1693,25 @@ extension Interactor: AssetLibraryInteractor {
 
     let screenRect = CGRect(x: 0, y: 0, width: Int(cameraWidth), height: Int(cameraHeight))
     let pageRect = try engine.block.getScreenSpaceBoundingBox(containing: [engine.getPage(page)])
-    let pageWidth = Float(pageRect.width)
 
     let visiblePageRect = pageRect.intersection(screenRect)
     try engine.block.setPositionXMode(id, mode: .absolute)
     try engine.block.setPositionYMode(id, mode: .absolute)
 
-    let newX = try engine
-      .pointToCanvasUnit((visiblePageRect.origin.x - pageRect.origin.x) + visiblePageRect.size.width / 2) - width / 2
-    let newY = try engine
-      .pointToCanvasUnit((visiblePageRect.origin.y - pageRect.origin.y) + visiblePageRect.size.height / 2) - height / 2
-    try engine.block.setPositionX(id, value: newX)
-    try engine.block.setPositionY(id, value: newY)
-    return pageWidth
+    let size = SIMD2(width, height)
+    let visibleSize = try SIMD2(
+      engine.pointToCanvasUnit(visiblePageRect.size.width),
+      engine.pointToCanvasUnit(visiblePageRect.size.height),
+    )
+    let visibleOrigin = try SIMD2(
+      engine.pointToCanvasUnit(visiblePageRect.origin.x - pageRect.origin.x),
+      engine.pointToCanvasUnit(visiblePageRect.origin.y - pageRect.origin.y),
+    )
+    let slack = pointwiseMax(.zero, (visibleSize - size) / 2)
+    let shift = (offset * visibleSize).clamped(lowerBound: -slack, upperBound: slack)
+    let position = visibleOrigin + (visibleSize - size) / 2 + shift
+    try engine.block.setPositionX(id, value: position.x)
+    try engine.block.setPositionY(id, value: position.y)
   }
 }
 
@@ -1510,12 +1732,15 @@ extension Interactor {
         // visual bugs. It will be reapplied with the next zoom update.
         try disableCameraClamping()
 
-        await withThrowingTaskGroup(of: Void.self) { group in
-          for page in pages {
-            group.addTask {
-              try await engine.asset.applyToBlock(sourceID: sourceID, assetResult: asset, block: page)
-            }
+        // Main-actor tasks, not a task group: the region-based isolation checker cannot check a group whose
+        // children run on the main actor. The applies still overlap at their awaits, and their errors stay ignored.
+        let applies = pages.map { page in
+          Task { @MainActor in
+            try await engine.asset.applyToBlock(sourceID: sourceID, assetResult: asset, block: page)
           }
+        }
+        for apply in applies {
+          _ = await apply.result
         }
 
         try applyTransformPresetSceneProperties(engine: engine, scene: scene, asset: asset, blockID: id)
@@ -1546,35 +1771,126 @@ extension Interactor {
     }
   }
 
+  /// A `nil` side keeps the size of each page on that side, for pages whose sizes differ.
   func resizePages(
-    width: CGFloat,
-    height: CGFloat,
+    width: CGFloat?,
+    height: CGFloat?,
     designUnit: DesignUnit,
     fontUnit: FontUnit? = nil,
     dpi: CGFloat,
     pixelScale: CGFloat,
+    aspect: CGFloat? = nil,
   ) throws {
-    guard let pages = try engine?.getSortedPages(), let scene = try engine?.scene.get() else { return }
+    guard let engine, let scene = try engine.scene.get() else { return }
+    let resizablePages = try engine.getSortedPages().filter { try isResizablePage($0) }
+    guard !resizablePages.isEmpty else { return }
     // Temporarily disable camera clamping as otherwise the page carousel breaks
     // while resizing as we cannot batch update the sizes for all pages.
     // Do not temporarily disable the page carousel because this leads to
     // visual bugs. It will be reapplied with the next zoom update.
     try disableCameraClamping()
 
-    try engine?.scene.setDesignUnit(designUnit)
-    if let fontUnit {
-      try engine?.scene.setFontSizeUnit(fontUnit)
+    // A `nil` side keeps the size of each page, so only a typed side takes the limits, and 1 stands in for the other.
+    let size = Self.pageSize(width: width ?? 1, height: height ?? 1, aspect: aspect, designUnit: designUnit, dpi: dpi)
+    let width = width.map { _ in size.width }
+    let height = height.map { _ in size.height }
+    let previous = try SceneDimensions(engine: engine, scene: scene)
+    do {
+      // The unit goes first, because the engine converts the sizes with the resolution it has before the change.
+      try engine.scene.setDesignUnit(designUnit)
+      if let fontUnit {
+        try engine.scene.setFontSizeUnit(fontUnit)
+      }
+      try engine.block.setFloat(scene, property: "scene/pixelScaleFactor", value: Float(pixelScale))
+      try engine.block.setFloat(scene, property: "scene/dpi", value: Float(dpi))
+      // No single size describes pages whose sizes differ, so the page format stays.
+      if let width, let height {
+        try engine.block.setFloat(scene, property: "scene/pageDimensions/width", value: width)
+        try engine.block.setFloat(scene, property: "scene/pageDimensions/height", value: height)
+      }
+      // A spread gives the size to each of its pages, and `nil` keeps the size of each page on that side. One call
+      // for all pages, because the engine checks each page of a call before it resizes one.
+      try engine.block.resizePageSlicesContentAware(resizablePages, width: width, height: height)
+    } catch {
+      // The engine can still refuse a resizable page, so a refused resize leaves the scene as it was.
+      try? previous.restore(engine: engine, scene: scene)
+      throw error
     }
-    try engine?.block.setFloat(scene, property: "scene/pixelScaleFactor", value: Float(pixelScale))
-    try engine?.block.setFloat(scene, property: "scene/dpi", value: Float(dpi))
-    try engine?.block.setFloat(scene, property: "scene/pageDimensions/width", value: Float(width))
-    try engine?.block.setFloat(scene, property: "scene/pageDimensions/height", value: Float(height))
-    try engine?.block.resizeContentAware(pages, width: Float(width), height: Float(height))
 
     updateZoom(for: .pageSizeChanged, with: (zoomModel.defaultInsets, zoomModel.canvasHeight, zoomModel.padding))
 
     isResizingPages = true
-    try engine?.editor.addUndoStep()
+    try engine.editor.addUndoStep()
+  }
+
+  /// A typed page size within the limits of the web editor: each side at least one pixel at `dpi`, so that an image
+  /// export keeps a pixel, and at most `Number.MAX_SAFE_INTEGER`. With a locked `aspect` (width / height), the limits
+  /// move so that the clamped size keeps the ratio.
+  static func pageSize(
+    width: CGFloat,
+    height: CGFloat,
+    aspect: CGFloat?,
+    designUnit: DesignUnit,
+    dpi: CGFloat,
+  ) -> (width: Float, height: Float) {
+    let minimum: CGFloat = switch designUnit {
+    case .in: 1 / dpi
+    case .mm: 25.4 / dpi
+    default: 1
+    }
+    let maximum: CGFloat = 9_007_199_254_740_991
+    // A typed height of 0 gives an infinite ratio, so only a finite one moves the limits.
+    let limits: (width: (CGFloat, CGFloat), height: (CGFloat, CGFloat)) =
+      switch aspect.flatMap({ $0.isFinite && $0 > 0 ? $0 : nil }) {
+      case let .some(ratio) where ratio < 1: ((minimum, maximum * ratio), (minimum / ratio, maximum))
+      case let .some(ratio): ((minimum * ratio, maximum), (minimum, maximum / ratio))
+      case .none: ((minimum, maximum), (minimum, maximum))
+      }
+    // A NaN, such as the 0 / 0 that the dialog can compute, falls through `min` and `max`, so it takes the minimum.
+    func clamp(_ value: CGFloat, _ bounds: (lower: CGFloat, upper: CGFloat)) -> Float {
+      Float(value.isNaN ? bounds.lower : min(max(value, bounds.lower), bounds.upper))
+    }
+    return (clamp(width, limits.width), clamp(height, limits.height))
+  }
+
+  /// The scene properties that `resizePages` writes before the engine resizes the pages.
+  @MainActor private struct SceneDimensions {
+    let designUnit: DesignUnit
+    let fontUnit: FontUnit
+    let pixelScale: Float
+    let dpi: Float
+    let width: Float
+    let height: Float
+
+    init(engine: Engine, scene: DesignBlockID) throws {
+      designUnit = try engine.scene.getDesignUnit()
+      fontUnit = try engine.scene.getFontSizeUnit()
+      pixelScale = try engine.block.getFloat(scene, property: "scene/pixelScaleFactor")
+      dpi = try engine.block.getFloat(scene, property: "scene/dpi")
+      width = try engine.block.getFloat(scene, property: "scene/pageDimensions/width")
+      height = try engine.block.getFloat(scene, property: "scene/pageDimensions/height")
+    }
+
+    func restore(engine: Engine, scene: DesignBlockID) throws {
+      // The resolution goes back before the unit, so that the unit converts back with the resolution it converted
+      // with. The page dimensions go back last, because the unit change converts them too.
+      try engine.block.setFloat(scene, property: "scene/pixelScaleFactor", value: pixelScale)
+      try engine.block.setFloat(scene, property: "scene/dpi", value: dpi)
+      try engine.scene.setFontSizeUnit(fontUnit)
+      try engine.scene.setDesignUnit(designUnit)
+      try engine.block.setFloat(scene, property: "scene/pageDimensions/width", value: width)
+      try engine.block.setFloat(scene, property: "scene/pageDimensions/height", value: height)
+    }
+  }
+
+  /// The engine checks every block before it resizes one, so one page that it refuses stops the resize of all pages.
+  /// It refuses a page while the page or one of its page slices is transform locked. It does not check the resize
+  /// scope here, so a page without that scope stays in the resize.
+  private func isResizablePage(_ page: DesignBlockID) throws -> Bool {
+    guard let engine else { return false }
+    return try ([page] + engine.block.getPageSlices(page)).allSatisfy {
+      try !engine.block.isTransformLocked($0)
+    }
   }
 
   /// Applies transform preset scene properties after applying an asset.
@@ -1593,8 +1909,10 @@ extension Interactor {
     case .fixedAspectRatio:
       guard let blockID else { return }
 
-      let width = try engine.block.getWidth(blockID)
-      let height = try engine.block.getHeight(blockID)
+      // A template gives the value to each page of a spread, so it holds the size of one page.
+      let source = try engine.block.getPageSlices(blockID).first ?? blockID
+      let width = try engine.block.getWidth(source)
+      let height = try engine.block.getHeight(source)
       try engine.block.setFloat(scene, property: "scene/pageDimensions/width", value: width)
       try engine.block.setFloat(scene, property: "scene/pageDimensions/height", value: height)
     default: break
@@ -1724,9 +2042,11 @@ extension Interactor {
     zoomModel.defaultInsets = insets ?? EdgeInsets()
     self.safeAreaInsets = safeAreaInsets
 
+    let audioContext = Self.engineAudioContext
     sceneTask = Task {
       do {
         let engine = try await Engine(
+          audioContext: audioContext,
           license: config.settings.license,
           userID: config.settings.userID,
           buildHost: config.settings.host,
@@ -2245,7 +2565,7 @@ extension Interactor {
 
   func handleErrorWithTask(_ error: Swift.Error) {
     // Only show most recent error once.
-    if error.localizedDescription != self.error.details?.message {
+    if error.localizedDescription != self.error.errorKey {
       Task {
         handleError(error)
       }
@@ -2481,6 +2801,10 @@ extension Interactor {
        let content = sheetContent(block) {
       return content
     }
+    // Several blocks show the bar of the lead block, which hides the buttons that edit one block.
+    if selection != nil, let lead = editedBlocks.first {
+      return sheetContent(lead)
+    }
     return nil
   }
 
@@ -2542,24 +2866,20 @@ extension Interactor {
     }
 
     let selected = engine.block.findAllSelected()
-    let selection: Selection? = {
-      if selected.isEmpty {
-        return nil
-      } else {
-        let box = try? engine.block.getScreenSpaceBoundingBox(containing: selected)
-        return .init(blocks: selected, boundingBox: box ?? .zero)
-      }
-    }()
+    let selection: Selection? = if selected.isEmpty {
+      nil
+    } else {
+      .init(blocks: selected)
+    }
+    let box = selected.isEmpty ? nil : try? engine.block.getScreenSpaceBoundingBox(containing: selected)
     let selectedBlockChanged = events.contains { event in
       event.type == .updated && selected.contains { $0 == event.block }
     }
 
-    if self.selection != selection || selectedBlockChanged {
-      // Force updating the published property if "something" changed for the selected block
-      // to trigger `Interactor.objectWillChange` and thus updating all views that depend on the interactor.
-      // This in turn will trigger to update any binding created with `Interactor.bind`.
-      self.selection = selection
-    }
+    selectionBox.update(box ?? .zero)
+    selectedBlockState.update(selectedBlockChanged: selectedBlockChanged)
+
+    publish(selection, selectedBlockChanged: selectedBlockChanged)
 
     if let currentPage = timelineProperties.currentPage {
       let isSelectionVisibleAtPlayhead = isVisibleAtCurrentPlaybackTime(selection?.blocks.first)
@@ -2686,7 +3006,9 @@ extension Interactor {
       guard let engine else {
         return
       }
-      for await _ in engine.scene.onZoomLevelChanged {
+      var lastZoomLevel: Float?
+      for await camera in engine.scene.onCameraChanged where camera.zoomLevel != lastZoomLevel {
+        lastZoomLevel = camera.zoomLevel
         zoomLevelChanged()
       }
     }
@@ -2759,9 +3081,49 @@ extension Interactor {
         .page(oldValue: oldValue, newValue: page),
         .init(engine: engine, eventHandler: self),
       )
+      if isPagesMode {
+        try showPagesOfViewMode(engine)
+      }
       sheet.isPresented = false
     } catch {
       handleError(error)
+    }
+  }
+
+  func viewModeChanged(_ oldValue: EditorViewMode) {
+    guard let engine, oldValue != viewMode, oldValue == .pages || isPagesMode, !isPreviewMode else {
+      return
+    }
+    do {
+      try showPagesOfViewMode(engine)
+    } catch {
+      handleError(error)
+    }
+  }
+
+  /// Without the page carousel, edit mode shows only the current page, so the page overview shows every page and
+  /// leaving it shows the current page alone again. The `.viewMode` callback does not run for the page overview.
+  private func showPagesOfViewMode(_ engine: Engine) throws {
+    guard try !engine.editor.getSettingBool("features/pageCarouselEnabled") else {
+      return
+    }
+    if isPagesMode {
+      try engine.showAllPages()
+    } else {
+      try engine.showPage(page, deselectAll: false)
+    }
+  }
+
+  /// A step saved in the page overview holds every page visible, and a step saved in edit mode holds one page visible,
+  /// so an undo or a redo can bring back the page visibility of the other view mode.
+  private func showPagesOfViewModeAfterHistoryChange(_ engine: Engine) throws {
+    guard !isPreviewMode, try !engine.editor.getSettingBool("features/pageCarouselEnabled") else {
+      return
+    }
+    let pages = try engine.getSortedPages()
+    let visiblePageCount = try pages.filter { try engine.block.isVisible($0) }.count
+    if isPagesMode ? visiblePageCount < pages.count : visiblePageCount > 1 {
+      try showPagesOfViewMode(engine)
     }
   }
 
@@ -2868,6 +3230,12 @@ extension Interactor {
     if selection?.blocks.isEmpty ?? true, !isPreviewMode,
        (try? engine?.getSortedPages().count).map({ page < $0 }) ?? true {
       updateZoom(clampOnly: true)
+    }
+
+    if sheet.isPresented, let type = sheet.type,
+       SeveralBlocks.keepsSheet(type, oldLead: oldValue?.blocks.first, newLead: leadBlock) {
+      updateTimelineSelectionFromCanvas()
+      return
     }
 
     if let sheetForBlock = sheet.type as? SheetTypeForDesignBlock,
@@ -2986,10 +3354,25 @@ extension Interactor {
     }
     guard !isCreating else { return }
     syncPageAfterHistoryChange(engine, isPageResize: isPageResize)
+    do {
+      try showPagesOfViewModeAfterHistoryChange(engine)
+    } catch {
+      handleError(error)
+    }
+    updateUndoRedo(engine)
+  }
+
+  private func updateUndoRedo(_ engine: Engine) {
     let canUndo = (try? engine.editor.canUndo()) ?? false
-    self.canUndo = canUndo // Keep this as it is used to trigger UI updates
+    if self.canUndo != canUndo {
+      self.canUndo = canUndo
+    }
     let canRedo = (try? engine.editor.canRedo()) ?? false
-    self.canRedo = canRedo // Keep this as it is used to trigger UI updates
+    if self.canRedo != canRedo {
+      self.canRedo = canRedo
+    }
+    // Each history change refreshes the interactor's observers through this, also when canUndo and canRedo keep
+    // their values.
     historyVersion &+= 1
   }
 
@@ -3013,6 +3396,21 @@ extension Interactor {
     let pageIndex = try? engine.getCurrentPageIndex()
     if let pageIndex, pageIndex != page {
       page = pageIndex
+    }
+  }
+
+  private func publish(_ selection: Selection?, selectedBlockChanged: Bool) {
+    if self.selection != selection {
+      self.selection = selection
+    } else if selectedBlockChanged {
+      // A change of a selected block refreshes every view that observes the interactor, such as the hosts of the
+      // `isVisible` and `isEnabled` closures. While a gesture runs, only the observers of `selectedBlockState`
+      // refresh, and the gesture end refreshes the rest once.
+      if isGestureRunning {
+        selectedBlockChangedDuringGesture = true
+      } else {
+        objectWillChange.send()
+      }
     }
   }
 

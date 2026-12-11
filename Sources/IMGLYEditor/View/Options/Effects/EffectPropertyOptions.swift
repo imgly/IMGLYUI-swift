@@ -82,6 +82,10 @@ struct EffectPropertyOptions: View {
         )
         .id(controlID(for: property))
       }
+    case let .hspRanges(sliders):
+      if case let .raw(path) = property.property {
+        HSPRangeSection(path: path, sliders: sliders, selection: property.id)
+      }
     case let .enum(options, defaultValue):
       PropertyEnumPicker(
         label: property.label,

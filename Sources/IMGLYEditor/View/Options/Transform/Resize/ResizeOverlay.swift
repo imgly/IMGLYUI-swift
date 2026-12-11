@@ -41,14 +41,14 @@ struct ResizeOverlay: View {
           HStack(alignment: .bottom, spacing: 8) {
             textField(
               title: .imgly.localized("ly_img_editor_dialog_resize_label_width \(viewModel.designUnit.abbreviation)"),
-              textFieldTitle: "Width",
+              textFieldTitle: viewModel.pageWidth == nil ? mixed : "Width",
               text: $viewModel.width,
               field: .width,
             )
             .accessibilityLabel("Width")
             textField(
               title: .imgly.localized("ly_img_editor_dialog_resize_label_height \(viewModel.designUnit.abbreviation)"),
-              textFieldTitle: "Height",
+              textFieldTitle: viewModel.pageHeight == nil ? mixed : "Height",
               text: $viewModel.height,
               field: .height,
             )
@@ -75,6 +75,11 @@ struct ResizeOverlay: View {
     }, apply: viewModel.apply)
   }
 
+  /// The placeholder of the field of a side whose pages differ.
+  private var mixed: LocalizedStringResource {
+    .imgly.localized("ly_img_editor_sheet_crop_label_mixed")
+  }
+
   // iOS 26 applies the focus change only after the menu starts presenting and then keeps the keyboard
   // on screen without a first responder, so resign the text field before the menu opens.
   private func dismissKeyboard() {
@@ -85,7 +90,7 @@ struct ResizeOverlay: View {
   private func textField(
     title: LocalizedStringResource,
     textFieldTitle: LocalizedStringResource,
-    text: Binding<CGFloat>,
+    text: Binding<CGFloat?>,
     field: Field,
   ) -> some View {
     VStack(alignment: .leading, spacing: 4) {

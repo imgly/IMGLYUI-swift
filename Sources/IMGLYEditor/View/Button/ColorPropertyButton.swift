@@ -55,6 +55,7 @@ struct ColorPropertyButton: View {
       .font(.title)
     }
     .accessibilityLabel(Text(name))
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 }
 

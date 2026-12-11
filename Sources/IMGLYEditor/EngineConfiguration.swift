@@ -47,6 +47,7 @@ public enum OnCreate {
     try engine.editor.setSettingColor("placeholderHighlightColor", color: color)
 
     try engine.editor.setSettingBool("features/removeForegroundTracksOnSceneLoad", value: false)
+    try engine.editor.setSettingBool("features/smartQuotesEnabled", value: true)
     try engine.editor.setSettingBool("features/videoTranscodingEnabled",
                                      value: !FeatureFlags.isEnabled(.transcodePickerVideoImports))
 

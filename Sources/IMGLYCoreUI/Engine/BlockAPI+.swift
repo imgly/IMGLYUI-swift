@@ -213,10 +213,50 @@ extension MappedType {
     let changed = try ids.filter {
       try get($0, propertyBlock, property: property) != value
     }
+    if changed.count > 1, propertyBlock == nil, try setList(changed, property: property, value: value) {
+      return true
+    }
     try changed.forEach {
       try set($0, propertyBlock, property: property, value: value)
     }
     return !changed.isEmpty
+  }
+
+  // swiftlint:disable cyclomatic_complexity
+  /// Sets the property of several blocks in one list call, so a refused call changes no block. Returns `false` for
+  /// a value type that has no list setter; the caller then sets each block.
+  private func setList(_ ids: [DesignBlockID], property: String, value: some MappedType) throws -> Bool {
+    let propertyType = try getType(ofProperty: property)
+    if propertyType == .enum, let value = value as? any MappedEnum {
+      try setEnum(ids, property: property, value: value.rawValue)
+      return true
+    }
+    switch (value, propertyType) {
+    case let (value as Bool, .bool): try setBool(ids, property: property, value: value)
+    case let (value as Int, .int): try setInt(ids, property: property, value: value)
+    case let (value as Float, .float): try setFloat(ids, property: property, value: value)
+    case let (value as Double, .float): try setFloat(ids, property: property, value: Float(value))
+    case let (value as Double, .double): try setDouble(ids, property: property, value: value)
+    case let (value as String, .string): try setString(ids, property: property, value: value)
+    case let (value as String, .enum): try setEnum(ids, property: property, value: value)
+    case let (value as IMGLYEngine.Color, .color): try setColor(ids, property: property, color: value)
+    case let (value as SwiftUI.Color, .color):
+      try setColor(ids, property: property, color: color(of: value.asCGColor))
+    case (_, .color) where type(of: value).objectIdentifier == CGColor.objectIdentifier:
+      // swiftlint:disable:next force_cast
+      try setColor(ids, property: property, color: color(of: value as! CGColor))
+    default: return false
+    }
+    return true
+  }
+
+  // swiftlint:enable cyclomatic_complexity
+
+  private func color(of cgColor: CGColor) throws -> IMGLYEngine.Color {
+    guard let color = IMGLYEngine.Color(cgColor: cgColor) else {
+      throw Error(errorDescription: "Could not convert CGColor to IMGLYEngine.Color.")
+    }
+    return color
   }
 
   func enumValues<T: CaseIterable & RawRepresentable>(property: Property) throws -> [T]
@@ -251,51 +291,156 @@ extension MappedType {
   }
 }
 
-// MARK: - Stroke fill
+// MARK: - Stroke
 
 @_spi(Internal) public extension BlockAPI {
-  /// Whether a fill block can paint the stroke of `id`. The engine takes a stroke fill on graphics and pages only,
-  /// and a line paints its fill on its stroke, so a line takes none.
+  /// Whether `id` is a text or a caption, whose letters can draw a stroke of their own over the block stroke.
+  func isTextOrCaption(_ id: DesignBlockID) throws -> Bool {
+    let type = try getType(id)
+    return type == DesignBlockType.text.rawValue || type == DesignBlockType.caption.rawValue
+  }
+
+  /// Whether the stroke of `id` is on. A text or caption is on only while every letter draws a stroke: of the
+  /// selection while the text is edited, otherwise of the whole text.
+  func isStrokeDrawn(_ id: DesignBlockID) throws -> Bool {
+    try isTextOrCaption(id) ? getTextStrokeEnabled(id) == [true] : isStrokeEnabled(id)
+  }
+
+  /// The distinct solid stroke colors of `id`: the colors that the letters of a text or caption draw, of the selection
+  /// while the text is edited, otherwise the stroke color.
+  func strokeColorsDrawn(_ id: DesignBlockID) throws -> [IMGLYEngine.Color] {
+    try isTextOrCaption(id) ? getTextStrokeColors(id) : [getStrokeColor(id)]
+  }
+
+  /// The stroke width that `id` shows: the width of the first letter of a text or caption, of the selection while the
+  /// text is edited, otherwise the stroke width.
+  func strokeWidthShown(_ id: DesignBlockID) throws -> Float {
+    try isTextOrCaption(id) ? getTextStrokeWidths(id).first ?? getStrokeWidth(id) : getStrokeWidth(id)
+  }
+
+  /// Turns the stroke of `ids` on or off, and returns whether a block changed.
+  /// `writeStroke(_:property:value:differs:setText:setTexts:)` routes each block.
+  func writeStroke(_ ids: [DesignBlockID], enabled: Bool) throws -> Bool {
+    try writeStroke(ids, property: .key(.strokeEnabled), value: enabled,
+                    differs: { try getTextStrokeEnabled($0) != [enabled] },
+                    setText: { try setTextStrokeEnabled($0, enabled: enabled) },
+                    setTexts: { try setTextStrokeEnabled($0, enabled: enabled) }).didChange
+  }
+
+  /// Strokes `ids` in a solid color, and returns whether a block changed. A solid color paints the stroke only while no
+  /// fill paints it, so the stroke fill goes: the engine removes it from a text that takes the color as a whole, and
+  /// this removes it from the other blocks.
+  /// `writeStroke(_:property:value:differs:setText:setTexts:)` routes each block.
+  func writeStroke(_ ids: [DesignBlockID], color: IMGLYEngine.Color) throws -> Bool {
+    let result = try writeStroke(
+      ids, property: .key(.strokeColor), value: color,
+      differs: { try getTextStrokeColors($0) != [color] || canPaintStrokeWithFill($0) && getStrokeFill($0) != nil },
+      setText: { try setTextStrokeColor($0, color: color) },
+      setTexts: { try setTextStrokeColor($0, color: color) },
+    )
+    var didChange = result.didChange
+    for id in result.others where try removeStrokeFill(id) {
+      didChange = true
+    }
+    return didChange
+  }
+
+  /// Sets the stroke width of `ids`, and returns whether a block changed.
+  /// `writeStroke(_:property:value:differs:setText:setTexts:)` routes each block.
+  func writeStroke(_ ids: [DesignBlockID], width: Float) throws -> Bool {
+    try writeStroke(ids, property: .key(.strokeWidth), value: width,
+                    differs: { try getTextStrokeWidths($0) != [width] },
+                    setText: { try setTextStrokeWidth($0, width: width) },
+                    setTexts: { try setTextStrokeWidth($0, width: width) }).didChange
+  }
+
+  /// Writes a stroke `property` of `ids`. A text or caption takes the text API, so its letters draw the value: one
+  /// block with `setText`, which has no range and so takes the selection while the text is edited and the whole text
+  /// otherwise, and several with the list call `setTexts`. `differs` tells whether a text draws another value. The
+  /// other blocks take the block property in one list call. A list call that one block refuses changes no block, so
+  /// several blocks keep those that `findBlocksWithProperty` keeps.
+  /// - Returns: Whether a block changed, and the blocks other than texts and captions that took the value.
+  private func writeStroke(
+    _ ids: [DesignBlockID],
+    property: Property,
+    value: some MappedType,
+    differs: (DesignBlockID) throws -> Bool,
+    setText: (DesignBlockID) throws -> Void,
+    setTexts: ([DesignBlockID]) throws -> Void,
+  ) throws -> (didChange: Bool, others: [DesignBlockID]) {
+    let targets = ids.count > 1 ? try findBlocksWithProperty(ids, property: property.rawValue) : ids
+    var texts: [DesignBlockID] = []
+    var others: [DesignBlockID] = []
+    for id in targets {
+      if try !isTextOrCaption(id) {
+        others.append(id)
+      } else if try differs(id) {
+        texts.append(id)
+      }
+    }
+    if ids.count == 1, let text = texts.first {
+      try setText(text)
+    } else if !texts.isEmpty {
+      try setTexts(texts)
+    }
+    let didChangeOthers = try set(others, property: property, value: value)
+    return (!texts.isEmpty || didChangeOthers, others)
+  }
+
+  /// Whether a fill block can paint the stroke of `id`. The engine takes a stroke fill on graphics, pages and text, not
+  /// on captions. A line paints its fill on its stroke, so a line takes none.
   func canPaintStrokeWithFill(_ id: DesignBlockID) throws -> Bool {
     guard try supportsStroke(id), try !isLineOrigin(id) else { return false }
     let type = try getType(id)
-    return type == DesignBlockType.graphic.rawValue || type == DesignBlockType.page.rawValue
+    return type == DesignBlockType.graphic.rawValue || type == DesignBlockType.page.rawValue ||
+      type == DesignBlockType.text.rawValue
   }
 
-  /// What paints the stroke of `id`: `.none` while the stroke is disabled, `.gradient` for a linear gradient stroke
-  /// fill, and `.solid` for the stroke color. Another stroke fill, such as a radial gradient or an image, shows as
+  /// What paints the stroke of `id`: `.none` while the stroke is off, as `isStrokeDrawn(_:)` reads it, the gradient
+  /// type of a gradient stroke fill, and `.solid` for the stroke color. Another stroke fill, such as an image, shows as
   /// `.solid`.
   func getStrokeFillType(_ id: DesignBlockID) throws -> ColorFillType {
-    guard try isStrokeEnabled(id) else { return .none }
-    guard try canPaintStrokeWithFill(id), let fill = try getStrokeFill(id) else { return .solid }
-    return try getType(fill) == FillType.linearGradient.rawValue ? .gradient : .solid
+    guard try isStrokeDrawn(id) else { return .none }
+    guard try canPaintStrokeWithFill(id), let fill = try getStrokeFill(id),
+          let type = try ColorFillType(rawValue: getType(fill)), type.isGradient else { return .solid }
+    return type
   }
 
   /// Paints the stroke of `id` as `type`, and returns whether the block changed. `.none` disables the stroke. `.solid`
   /// writes the first stop of a gradient stroke fill to the stroke color and removes the stroke fill. `.gradient`
   /// paints the stroke with a linear gradient from the stops of another gradient, or from the stroke color.
+  /// A text or caption takes the stroke state and the solid color through `writeStroke`, so a text that is edited
+  /// changes them for the selection, and its gradient starts from the first color that its letters draw.
   func setStrokeFillType(_ id: DesignBlockID, _ type: ColorFillType) throws -> Bool {
-    let wasEnabled = try isStrokeEnabled(id)
-    try setStrokeEnabled(id, enabled: type != .none)
+    let didEnable = try writeStroke([id], enabled: type != .none)
     switch type {
     case .none:
-      return wasEnabled
+      return didEnable
     case .radialGradient, .conicalGradient:
       // The sheet offers no radial or conical stroke, so only the stroke enabled state changes.
-      return !wasEnabled
+      return didEnable
     case .solid:
+      if try isTextOrCaption(id) {
+        guard try canPaintStrokeWithFill(id), try getStrokeFill(id) != nil,
+              let color = try strokeGradientStops(id)?.first?.color ?? strokeColorsDrawn(id).first else {
+          return didEnable
+        }
+        return try writeStroke([id], color: color) || didEnable
+      }
       if let color = try strokeGradientStops(id)?.first?.color {
         try setStrokeColor(id, color: color)
       }
-      return try removeStrokeFill(id) || !wasEnabled
+      return try removeStrokeFill(id) || didEnable
     case .gradient:
       let colorBefore = try getStrokeColor(id)
       let color = try makeStrokeColorOpaque(id)
       let current = try getStrokeFill(id)
       if let current, try getType(current) == FillType.linearGradient.rawValue {
-        return !wasEnabled || color != colorBefore
+        return didEnable || color != colorBefore
       }
-      let stops = try strokeGradientStops(id) ?? gradientStops(from: color)
+      // A text shows the colors of its letters, so its gradient starts from the first of them.
+      let seed = try isTextOrCaption(id) ? strokeColorsDrawn(id).first.map(opaque) ?? color : color
+      let stops = try strokeGradientStops(id) ?? gradientStops(from: seed)
       let fill = try createFill(.linearGradient)
       try setGradientColorStops(fill, property: Property.key(.fillGradientColors).rawValue, colors: stops)
       try setStrokeFill(id, fill: fill)
@@ -326,10 +471,17 @@ extension MappedType {
   /// A stroke color with alpha 0 also hides a stroke fill, so it becomes opaque. Returns the stroke color.
   private func makeStrokeColorOpaque(_ id: DesignBlockID) throws -> IMGLYEngine.Color {
     let color = try getStrokeColor(id)
+    let opaqueColor = opaque(color)
+    if opaqueColor != color {
+      try setStrokeColor(id, color: opaqueColor)
+    }
+    return opaqueColor
+  }
+
+  /// `color` with alpha 1 when its alpha is 0, otherwise `color`.
+  private func opaque(_ color: IMGLYEngine.Color) -> IMGLYEngine.Color {
     guard case let .rgba(r, g, b, a) = color, a == 0 else { return color }
-    let opaque = IMGLYEngine.Color.rgba(r: r, g: g, b: b, a: 1)
-    try setStrokeColor(id, color: opaque)
-    return opaque
+    return .rgba(r: r, g: g, b: b, a: 1)
   }
 
   /// The stops of a gradient that replaces the solid `color` of a fill or a stroke: `color`, then a color of another
@@ -558,7 +710,12 @@ extension MappedType {
 // MARK: - Thumbnails
 
 @_spi(Internal) public extension BlockAPI {
-  func generatePageThumbnail(_ id: DesignBlockID, height: CGFloat, scale: CGFloat) async throws -> UIImage {
+  func generatePageThumbnail(
+    _ id: DesignBlockID,
+    height: CGFloat,
+    scale: CGFloat,
+    isolation _: isolated (any Actor)? = #isolation,
+  ) async throws -> UIImage {
     let stream = generateVideoThumbnailSequence(
       id,
       thumbnailHeight: Int(height * scale),

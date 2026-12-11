@@ -416,6 +416,14 @@ public extension AssetLibrarySection {
     )
   }
 
+  internal static var defaultTextDesigns: Self {
+    .textPreset(
+      id: "ly.img.section.text.designs",
+      title: .imgly.localized("ly_img_editor_asset_library_section_text_designs"),
+      source: .init(id: "ly.img.text.designs"),
+    )
+  }
+
   static var defaultTextCurves: Self {
     .textPreset(
       id: ID.textCurves,

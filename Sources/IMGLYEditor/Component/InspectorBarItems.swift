@@ -134,6 +134,11 @@ public extension InspectorBar.Buttons.ID {
     "ly.img.component.inspectorBar.button.textBackground"
   }
 
+  /// The id of the ``InspectorBar/Buttons/textHighlight(action:title:icon:isEnabled:isVisible:)`` button.
+  static var textHighlight: EditorComponentID {
+    "ly.img.component.inspectorBar.button.textHighlight"
+  }
+
   /// The id of the ``InspectorBar/Buttons/animation(action:title:icon:isEnabled:isVisible:)`` button.
   static var animation: EditorComponentID {
     "ly.img.component.inspectorBar.button.animation"
@@ -147,6 +152,11 @@ public extension InspectorBar.Buttons.ID {
   /// The id of the ``InspectorBar/Buttons/textPresets(action:title:icon:isEnabled:isVisible:)`` button.
   static var textPresets: EditorComponentID {
     "ly.img.component.inspectorBar.button.textPresets"
+  }
+
+  /// The id of the ``InspectorBar/Buttons/newTextVariation()`` button.
+  static var newTextVariation: EditorComponentID {
+    "ly.img.component.inspectorBar.button.newTextVariation"
   }
 
   /// The id of the ``InspectorBar/Buttons/textOnPath(action:title:icon:isEnabled:isVisible:)`` button.
@@ -254,8 +264,8 @@ public extension InspectorBar.Buttons {
   ///  is used.
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block has a
-  /// fill type `FillType.video` or `.image`, its kind is not `"sticker"` or `"animatedSticker"`, and its engine scope
-  /// `"appearance/adjustments"` is allowed.
+  /// type `.text` or a fill type `FillType.video` or `.image`, its kind is not `"sticker"` or
+  /// `"animatedSticker"`, and its engine scope `"appearance/adjustments"` is allowed.
   /// - Returns: The created button.
   static func adjustments(
     action: @escaping InspectorBar.Context.To<Void> = {
@@ -267,7 +277,7 @@ public extension InspectorBar.Buttons {
     @ViewBuilder icon: @escaping InspectorBar.Context.To<some View> = { _ in Image.imgly.adjustments },
     isEnabled: @escaping InspectorBar.Context.To<Bool> = { _ in true },
     isVisible: @escaping InspectorBar.Context.To<Bool> = {
-      try [.video, .image].contains($0.selection.fillType) &&
+      try ($0.selection.type == .text || [.video, .image].contains($0.selection.fillType)) &&
         $0.selection.kind != "sticker" &&
         $0.selection.kind != "animatedSticker" &&
         $0.engine.block.isAllowedByScope($0.selection.block, key: "appearance/adjustments")
@@ -290,8 +300,8 @@ public extension InspectorBar.Buttons {
   /// used.
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block has a
-  /// fill type `FillType.video` or `.image`, its kind is not `"sticker"` or `"animatedSticker"`, and its engine
-  /// scope `"appearance/filter"` is allowed.
+  /// type `.text` or a fill type `FillType.video` or `.image`, its kind is not `"sticker"` or
+  /// `"animatedSticker"`, and its engine scope `"appearance/filter"` is allowed.
   /// - Returns: The created button.
   static func filter(
     action: @escaping InspectorBar.Context.To<Void> = {
@@ -303,7 +313,7 @@ public extension InspectorBar.Buttons {
     @ViewBuilder icon: @escaping InspectorBar.Context.To<some View> = { _ in Image.imgly.filter },
     isEnabled: @escaping InspectorBar.Context.To<Bool> = { _ in true },
     isVisible: @escaping InspectorBar.Context.To<Bool> = {
-      try [.video, .image].contains($0.selection.fillType) &&
+      try ($0.selection.type == .text || [.video, .image].contains($0.selection.fillType)) &&
         $0.selection.kind != "sticker" &&
         $0.selection.kind != "animatedSticker" &&
         $0.engine.block.isAllowedByScope($0.selection.block, key: "appearance/filter")
@@ -326,8 +336,8 @@ public extension InspectorBar.Buttons {
   /// used.
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block has a
-  /// fill type `FillType.video` or `.image`, its kind is not `"sticker"` or `"animatedSticker"`, and its engine
-  /// scope `"appearance/effect"` is allowed.
+  /// type `.text` or a fill type `FillType.video` or `.image`, its kind is not `"sticker"` or
+  /// `"animatedSticker"`, and its engine scope `"appearance/effect"` is allowed.
   /// - Returns: The created button.
   static func effect(
     action: @escaping InspectorBar.Context.To<Void> = {
@@ -339,7 +349,7 @@ public extension InspectorBar.Buttons {
     @ViewBuilder icon: @escaping InspectorBar.Context.To<some View> = { _ in Image.imgly.effect },
     isEnabled: @escaping InspectorBar.Context.To<Bool> = { _ in true },
     isVisible: @escaping InspectorBar.Context.To<Bool> = {
-      try [.video, .image].contains($0.selection.fillType) &&
+      try ($0.selection.type == .text || [.video, .image].contains($0.selection.fillType)) &&
         $0.selection.kind != "sticker" &&
         $0.selection.kind != "animatedSticker" &&
         $0.engine.block.isAllowedByScope($0.selection.block, key: "appearance/effect")
@@ -362,8 +372,8 @@ public extension InspectorBar.Buttons {
   /// used.
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block has a
-  /// fill type `FillType.video` or `.image`, its kind is not `"sticker"` or `"animatedSticker"`, and its engine
-  /// scope `"appearance/blur"` is allowed.
+  /// type `.text` or a fill type `FillType.video` or `.image`, its kind is not `"sticker"` or
+  /// `"animatedSticker"`, and its engine scope `"appearance/blur"` is allowed.
   /// - Returns: The created button.
   static func blur(
     action: @escaping InspectorBar.Context.To<Void> = {
@@ -375,7 +385,7 @@ public extension InspectorBar.Buttons {
     @ViewBuilder icon: @escaping InspectorBar.Context.To<some View> = { _ in Image.imgly.blur },
     isEnabled: @escaping InspectorBar.Context.To<Bool> = { _ in true },
     isVisible: @escaping InspectorBar.Context.To<Bool> = {
-      try [.video, .image].contains($0.selection.fillType) &&
+      try ($0.selection.type == .text || [.video, .image].contains($0.selection.fillType)) &&
         $0.selection.kind != "sticker" &&
         $0.selection.kind != "animatedSticker" &&
         $0.engine.block.isAllowedByScope($0.selection.block, key: "appearance/blur")
@@ -445,7 +455,7 @@ public extension InspectorBar.Buttons {
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block type is
   /// `DesignBlockType.graphic`, its fill type is `FillType.video`, its kind is not `"animatedSticker"`, its engine
-  /// scope `"fill/change"` is allowed, and the video has audio, muted or not, and plays at 3x or slower. A video that
+  /// scope `"fill/change"` is allowed, and the video has audio, muted or not, and plays at 10x or slower. A video that
   /// has not loaded yet counts as a video with audio, because its audio tracks are known only after it loads.
   /// - Returns: The created button.
   static func separateAudio(
@@ -462,7 +472,7 @@ public extension InspectorBar.Buttons {
         return false
       }
       guard let fill = try context.engine.block.getFill(context.selection.block) else { return false }
-      // Above 3x the video plays no audio, so it has no audio to separate.
+      // Above 10x the video plays no audio, so it has no audio to separate.
       guard try !context.engine.block.isForceMuted(fill) else { return false }
       guard try context.engine.block.unstable_isAVResourceLoaded(fill) else { return true }
       return try context.engine.block.getAudioTrackCountFromVideo(fill) > 0
@@ -1069,18 +1079,20 @@ public extension InspectorBar.Buttons {
   /// - Parameters:
   ///   - action: The action to perform when the user triggers the button. By default,
   /// ``EditorEvent/openSheet(type:)`` event is invoked with sheet type ``SheetType/libraryReplace(style:content:)``
-  /// using the default text style presets library content.
+  /// using the default text style presets library content. A linked text block gets no curved text presets.
   ///   - title: The title view which is used to label the button. By default, the `Text` with localization key
   /// `ly_img_editor_inspector_bar_button_text_styles` is used.
   ///   - icon: The icon view which is used to label the button. By default, the `Image`
   /// ``IMGLYCore/IMGLY/textStyles`` is used.
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block type is
-  /// `DesignBlockType.text`, its engine scope `"text/character"` is allowed, and the text style presets source is
+  /// `DesignBlockType.text`, its engine scope `"text/character"` is allowed, and a text style or design source is
   /// registered.
   /// - Returns: The created button.
   static func textPresets(
     action: @escaping InspectorBar.Context.To<Void> = { context in
+      // The engine refuses a text path on a text chain frame, so a chain frame gets no Text Designs and no curved text.
+      let isInTextChain = try context.engine.block.getLinkedTextBlocks(context.selection.block).count > 1
       context.eventHandler.send(.openSheet(type: .libraryReplace(
         .imgly.localized("ly_img_editor_inspector_bar_button_text_styles"),
         style: .only(detent: .imgly.medium),
@@ -1092,14 +1104,18 @@ public extension InspectorBar.Buttons {
             source: .init(id: "ly.img.text"),
           )
         }
-        AssetLibrarySource.textPreset(
-          .title(.imgly.localized("ly_img_editor_asset_library_section_text_styles")),
-          source: .init(id: "ly.img.text.styles"),
-        )
-        AssetLibrarySource.textPreset(
-          .title(.imgly.localized("ly_img_editor_asset_library_section_curve_text")),
-          source: .init(id: "ly.img.text.curves"),
-        )
+        if isInTextChain {
+          AssetLibrarySource.textPreset(
+            .title(.imgly.localized("ly_img_editor_asset_library_section_text_styles")),
+            source: .init(id: "ly.img.text.styles"),
+          )
+        } else {
+          DefaultAssetLibrary.textStylePresetGroups
+          AssetLibrarySource.textPreset(
+            .title(.imgly.localized("ly_img_editor_asset_library_section_curve_text")),
+            source: .init(id: "ly.img.text.curves"),
+          )
+        }
       }))
     },
     @ViewBuilder title: @escaping InspectorBar.Context.To<some View> = { _ in
@@ -1108,9 +1124,10 @@ public extension InspectorBar.Buttons {
     @ViewBuilder icon: @escaping InspectorBar.Context.To<some View> = { _ in Image.imgly.textStyles },
     isEnabled: @escaping InspectorBar.Context.To<Bool> = { _ in true },
     isVisible: @escaping InspectorBar.Context.To<Bool> = {
-      try $0.selection.type == .text &&
+      let sources = $0.engine.asset.findAllSources()
+      return try $0.selection.type == .text &&
         $0.engine.block.isAllowedByScope($0.selection.block, key: "text/character") &&
-        $0.engine.asset.findAllSources().contains("ly.img.text.styles")
+        (sources.contains("ly.img.text.styles") || sources.contains("ly.img.text.designs"))
     },
   ) -> some InspectorBar.Item {
     InspectorBar.Button(id: ID.textPresets, action: action, label: { context in
@@ -1118,6 +1135,45 @@ public extension InspectorBar.Buttons {
       let icon = try icon(context)
       Label { title } icon: { icon }
     }, isEnabled: isEnabled, isVisible: isVisible)
+  }
+
+  /// Creates a button that advances the variation of the selected text design.
+  ///
+  /// The button appears when the selected text design allows changes to its text and size.
+  static func newTextVariation() -> some InspectorBar.Item {
+    InspectorBar.Button(id: ID.newTextVariation, action: { context in
+      let engine = context.engine
+      let block = context.selection.block
+      guard engine.block.findAllSelected() == [block], try canGenerateTextVariation(context) else {
+        return
+      }
+      let seed = try engine.block.getInt(block, property: "text/designSeed")
+      try engine.block.setInt(block, property: "text/designSeed", value: seed == Int(Int32.max) ? 1 : seed + 1)
+      try engine.editor.addUndoStep()
+    }, label: { _ in
+      Label {
+        Text(.imgly.localized("ly_img_editor_inspector_bar_button_new_text_variation"))
+      } icon: {
+        Image(systemName: "repeat")
+      }
+    }, isVisible: canGenerateTextVariation)
+  }
+
+  private static func canGenerateTextVariation(_ context: InspectorBar.Context) throws -> Bool {
+    let block = context.selection.block
+    let blockAPI = context.engine.block
+    return try context.selection.type == .text &&
+      blockAPI.isAllowedByScope(block, key: "text/character") &&
+      blockAPI.isAllowedByScope(block, key: "text/edit") &&
+      blockAPI.isAllowedByScope(block, key: "layer/resize") &&
+      !blockAPI.isTransformLocked(block) &&
+      blockAPI.unstable_findLockingVariableBinding(block, edit: .resizeHeight) == nil &&
+      !blockAPI.hasMetadata(block, key: "cesdk/textDesign/fixedRows") &&
+      !blockAPI.referencesAnyVariables(block) &&
+      blockAPI.getVariableBinding(block, property: "text/fontSize") == nil &&
+      blockAPI.getVariableBinding(block, property: "text/typeface") == nil &&
+      blockAPI.getVariableBinding(block, property: "text/designSeed") == nil &&
+      (try? blockAPI.getString(block, property: "text/designPreset").isEmpty) == false
   }
 
   /// Creates a ``InspectorBar/Button`` that opens the Text on Path sheet.
@@ -1130,10 +1186,14 @@ public extension InspectorBar.Buttons {
   /// is used.
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block type is
-  /// `DesignBlockType.text` and its engine scope `"text/character"` is allowed.
+  /// `DesignBlockType.text`, its engine scope `"text/character"` is allowed, and it is not a linked text block.
   /// - Returns: The created button.
   static func textOnPath(
-    action: @escaping InspectorBar.Context.To<Void> = { $0.eventHandler.send(.openSheet(type: .textOnPath())) },
+    action: @escaping InspectorBar.Context.To<Void> = { context in
+      let hasArtwork = try context.engine.block.getTextArtwork(context.selection.block) != nil
+      let sheet: SheetType = hasArtwork ? .textOnPath(style: .only(detent: .imgly.medium)) : .textOnPath()
+      context.eventHandler.send(.openSheet(type: sheet))
+    },
     @ViewBuilder title: @escaping InspectorBar.Context.To<some View> = { _ in
       Text(.imgly.localized("ly_img_editor_inspector_bar_button_text_on_path"))
     },
@@ -1141,7 +1201,8 @@ public extension InspectorBar.Buttons {
     isEnabled: @escaping InspectorBar.Context.To<Bool> = { _ in true },
     isVisible: @escaping InspectorBar.Context.To<Bool> = {
       try $0.selection.type == .text &&
-        $0.engine.block.isAllowedByScope($0.selection.block, key: "text/character")
+        $0.engine.block.isAllowedByScope($0.selection.block, key: "text/character") &&
+        $0.engine.block.getLinkedTextBlocks($0.selection.block).count <= 1
     },
   ) -> some InspectorBar.Item {
     InspectorBar.Button(id: ID.textOnPath, action: action, label: { context in
@@ -1197,8 +1258,7 @@ public extension InspectorBar.Buttons {
   ///   - title: The title view which is used to label the button. By default, the `Text` with localization key
   /// `ly_img_editor_inspector_bar_button_text_background` is used.
   ///   - icon: The icon view which is used to label the button. By default, the ``BackgroundColorIcon`` is used.
-  ///   - isEnabled: Whether the button is enabled. By default, it is only `true` if the selected design block has no
-  /// text on path, because the engine draws no background for text on a path.
+  ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block type is
   /// `DesignBlockType.text` or `.caption` and its engine scope `"text/character"` is allowed.
   /// - Returns: The created button.
@@ -1208,15 +1268,43 @@ public extension InspectorBar.Buttons {
       Text(.imgly.localized("ly_img_editor_inspector_bar_button_text_background"))
     },
     @ViewBuilder icon: @escaping InspectorBar.Context.To<some View> = { BackgroundColorIcon(id: $0.selection.block) },
-    isEnabled: @escaping InspectorBar.Context.To<Bool> = { context in
-      try context.engine.block.getTextOnPath(context.selection.block) == nil
-    },
+    isEnabled: @escaping InspectorBar.Context.To<Bool> = { _ in true },
     isVisible: @escaping InspectorBar.Context.To<Bool> = { context in
       try (context.selection.type == .text || context.selection.type == .caption) &&
         context.engine.block.isAllowedByScope(context.selection.block, key: "text/character")
     },
   ) -> some InspectorBar.Item {
     InspectorBar.Button(id: ID.textBackground, action: action, label: { context in
+      let title = try title(context)
+      let icon = try icon(context)
+      Label { title } icon: { icon }
+    }, isEnabled: isEnabled, isVisible: isVisible)
+  }
+
+  /// Creates an ``InspectorBar/Button`` that opens the text highlight sheet.
+  /// - Parameters:
+  ///   - action: The action to perform when the user triggers the button. By default, ``EditorEvent/openSheet(type:)``
+  /// event is invoked with sheet type ``SheetType/textHighlight(style:)``.
+  ///   - title: The title view which is used to label the button. By default, the `Text` with localization key
+  /// `ly_img_editor_inspector_bar_button_text_highlight` is used.
+  ///   - icon: The icon view which is used to label the button. By default, the ``TextHighlightIcon`` is used.
+  ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
+  ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block type is
+  /// `DesignBlockType.text` or `.caption` and its engine scope `"fill/change"` is allowed.
+  /// - Returns: The created button.
+  static func textHighlight(
+    action: @escaping InspectorBar.Context.To<Void> = { $0.eventHandler.send(.openSheet(type: .textHighlight())) },
+    @ViewBuilder title: @escaping InspectorBar.Context.To<some View> = { _ in
+      Text(.imgly.localized("ly_img_editor_inspector_bar_button_text_highlight"))
+    },
+    @ViewBuilder icon: @escaping InspectorBar.Context.To<some View> = { TextHighlightIcon(id: $0.selection.block) },
+    isEnabled: @escaping InspectorBar.Context.To<Bool> = { _ in true },
+    isVisible: @escaping InspectorBar.Context.To<Bool> = { context in
+      try (context.selection.type == .text || context.selection.type == .caption) &&
+        context.engine.block.isAllowedByScope(context.selection.block, key: "fill/change")
+    },
+  ) -> some InspectorBar.Item {
+    InspectorBar.Button(id: ID.textHighlight, action: action, label: { context in
       let title = try title(context)
       let icon = try icon(context)
       Label { title } icon: { icon }

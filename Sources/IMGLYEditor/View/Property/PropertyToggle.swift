@@ -3,6 +3,8 @@ import IMGLYEngine
 import SwiftUI
 
 struct PropertyToggle: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   let label: LocalizedStringResource
   let property: Property
   let selection: Interactor.BlockID?

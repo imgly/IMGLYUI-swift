@@ -111,6 +111,8 @@ extension EffectOptions where Properties == RefreshedEffectPropertyOptions {
 
 /// Renders the generic `EffectPropertyOptions` after refreshing asset-backed property values from the engine.
 struct RefreshedEffectPropertyOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   let asset: AssetProperties
   @Binding var sheetState: EffectSheetState
 

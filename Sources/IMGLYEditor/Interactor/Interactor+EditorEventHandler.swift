@@ -132,6 +132,8 @@ extension Interactor: EditorEventHandler {
       openSystemCamera(event.assetSourceIDs, addToBackgroundTrack: event.addToBackgroundTrack)
     case let event as EditorEvents.AddFrom.IMGLYCamera:
       openCamera(event.assetSourceIDs)
+    case is EditorEvents.AddFrom.SceneFile:
+      openSceneFileImporter()
 
     // MARK: - Navigation
     case is EditorEvents.Navigation.ToPreviousPage:
@@ -245,6 +247,11 @@ extension Interactor: EditorEventHandler {
         self.sheet = .init(sheet, content)
       }
     case let sheet as SheetTypes.FillStroke:
+      clampPlayheadPositionToSelectedClip()
+      if let content = sheetContentForSelection {
+        self.sheet = .init(sheet, content)
+      }
+    case let sheet as SheetTypes.TextHighlight:
       clampPlayheadPositionToSelectedClip()
       if let content = sheetContentForSelection {
         self.sheet = .init(sheet, content)

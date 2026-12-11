@@ -299,6 +299,9 @@ public extension EditorEvents.AddFrom {
   struct IMGLYCamera: EditorEvent {
     let assetSourceIDs: [MediaType: String]
   }
+
+  /// An event for picking a saved scene file and merging it into the current scene at the playhead.
+  struct SceneFile: EditorEvent {}
 }
 
 public extension EditorEvents.Navigation {
@@ -496,6 +499,15 @@ public extension EditorEvent where Self == EditorEvents.AddFrom.IMGLYCamera {
     to assetSourceIDs: [MediaType: String] = EditorEvents.AddFrom.defaultAssetSourceIDs,
   ) -> Self {
     Self(assetSourceIDs: assetSourceIDs)
+  }
+}
+
+public extension EditorEvent where Self == EditorEvents.AddFrom.SceneFile {
+  /// Creates an ``EditorEvent`` that opens the file picker for a saved scene file, the format
+  /// `engine.scene.saveToString()` writes. The picked scene is merged into the current page at its playback time.
+  /// - Returns: The created ``EditorEvents/AddFrom/SceneFile`` event.
+  static var addFromSceneFile: Self {
+    Self()
   }
 }
 

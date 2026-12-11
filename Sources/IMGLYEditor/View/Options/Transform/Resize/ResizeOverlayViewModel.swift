@@ -22,17 +22,24 @@ extension ResizeOverlay {
 
     @Published var fontUnit: FontUnit
 
-    @Published var width: CGFloat {
+    /// The width of each page, or `nil` for pages of different widths or a cleared field.
+    @Published var width: CGFloat? {
       didSet {
         widthChanged(width)
       }
     }
 
-    @Published var height: CGFloat {
+    /// The height of each page, or `nil` for pages of different heights or a cleared field.
+    @Published var height: CGFloat? {
       didSet {
         heightChanged(height)
       }
     }
+
+    /// The size of the pages when the dialog opened, so that a cleared field keeps it on apply. `nil` for a side whose
+    /// pages differ, which keep their sizes on apply.
+    private(set) var pageWidth: CGFloat?
+    private(set) var pageHeight: CGFloat?
 
     private var editingField: EditField?
 
@@ -56,27 +63,30 @@ extension ResizeOverlay {
       _pixelScale = .init(initialValue: dimensions.pixelScale)
       _designUnit = .init(initialValue: dimensions.designUnit)
       _fontUnit = .init(initialValue: dimensions.fontUnit)
-      _width = .init(initialValue: dimensions.width)
-      _height = .init(initialValue: dimensions.height)
+      _width = .init(initialValue: dimensions.pageWidth)
+      _height = .init(initialValue: dimensions.pageHeight)
+      pageWidth = dimensions.pageWidth
+      pageHeight = dimensions.pageHeight
     }
 
     // MARK: - Interaction
 
     func apply() {
       try? interactor.resizePages(
-        width: width,
-        height: height,
+        width: width ?? pageWidth,
+        height: height ?? pageHeight,
         designUnit: designUnit,
         fontUnit: fontUnit,
         dpi: dpi,
         pixelScale: pixelScale,
+        aspect: aspect,
       )
     }
 
     func updateAspect() {
       if aspect != nil {
         aspect = nil
-      } else {
+      } else if let width, let height {
         aspect = width / height
       }
     }
@@ -87,8 +97,8 @@ extension ResizeOverlay {
 
     // MARK: - Private
 
-    private func widthChanged(_ newValue: CGFloat) {
-      if let aspect {
+    private func widthChanged(_ newValue: CGFloat?) {
+      if let aspect, let newValue {
         guard editingField != .height else { return }
         editingField = .width
         let newHeight = newValue / aspect
@@ -97,8 +107,8 @@ extension ResizeOverlay {
       editingField = nil
     }
 
-    private func heightChanged(_ newValue: CGFloat) {
-      if let aspect {
+    private func heightChanged(_ newValue: CGFloat?) {
+      if let aspect, let newValue {
         guard editingField != .width else { return }
         editingField = .height
         let newWidth = aspect * newValue
@@ -108,20 +118,18 @@ extension ResizeOverlay {
     }
 
     private func designUnitChanged(from oldValue: DesignUnit, to newValue: DesignUnit) {
-      let newWidth = DesignUnit.convert(
-        width,
-        from: oldValue,
-        to: newValue,
-        dpi: dpi,
-        pixelScale: pixelScale,
-      )
-      let newHeight = DesignUnit.convert(
-        height,
-        from: oldValue,
-        to: newValue,
-        dpi: dpi,
-        pixelScale: pixelScale,
-      )
+      let newWidth = width.map {
+        DesignUnit.convert($0, from: oldValue, to: newValue, dpi: dpi, pixelScale: pixelScale)
+      }
+      let newHeight = height.map {
+        DesignUnit.convert($0, from: oldValue, to: newValue, dpi: dpi, pixelScale: pixelScale)
+      }
+      pageWidth = pageWidth.map {
+        DesignUnit.convert($0, from: oldValue, to: newValue, dpi: dpi, pixelScale: pixelScale)
+      }
+      pageHeight = pageHeight.map {
+        DesignUnit.convert($0, from: oldValue, to: newValue, dpi: dpi, pixelScale: pixelScale)
+      }
       width = newWidth
       height = newHeight
     }

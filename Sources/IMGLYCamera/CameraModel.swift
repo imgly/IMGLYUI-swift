@@ -2,9 +2,15 @@ import AVFoundation
 import Combine
 import CoreMedia
 import Foundation
+import IMGLYEngine
+import OSLog
 import SwiftUI
 @_spi(Internal) import IMGLYCoreUI
 @_spi(Internal) import IMGLYCore
+
+extension Logger {
+  static let camera = Logger(subsystem: "ly.img.camera", category: "Camera")
+}
 
 /// Internal type for unifying handling of old and new school `onDismiss` callbacks.
 enum CameraOnDismissCallback {
@@ -669,29 +675,49 @@ final class CameraModel: ObservableObject {
   // MARK: - Error handling
 
   func handleEngineError(_ error: Swift.Error) {
+    let captureError = Self.screenError(for: error)
     DispatchQueue.main.async { [weak self] in
-      self?.state = .error(.imglyEngineError(error.localizedDescription))
+      self?.state = .error(captureError)
     }
   }
 
+  /// A `CameraCaptureError` keeps its own copy. Any other error, such as an AVFoundation error, never shows its text.
   func handleCaptureError(_ error: Swift.Error) {
+    let captureError = error as? CameraCaptureError ?? Self.screenError(for: error)
     DispatchQueue.main.async { [weak self] in
       if let self, !hasRecordings {
         captureOrientation.unlock()
         updateReactionOrientation()
       }
-      self?.state = .error(.captureError(error.localizedDescription))
+      self?.state = .error(captureError)
     }
   }
 
   func handleActionError(_ error: Swift.Error) {
     alertState = CameraDialogState(
       title: "Error",
-      message: error.localizedDescription,
+      message: Self.displayMessage(for: error),
       buttons: [
         .init(title: "OK", action: {}),
       ],
     )
+  }
+
+  /// The error screen state for an error: the resolved copy of an engine error, or the generic text for any other.
+  private static func screenError(for error: Swift.Error) -> CameraCaptureError {
+    if let message = displayMessage(for: error) {
+      .imglyEngineError(message)
+    } else {
+      .unknownCaptureError
+    }
+  }
+
+  /// The resolved copy of an engine error, or `nil` for any other error, so the camera never shows developer text such
+  /// as a Foundation or service message. The full error goes to the log, because the shown text never carries it.
+  private static func displayMessage(for error: Swift.Error) -> String? {
+    let errorType = String(reflecting: type(of: error))
+    Logger.camera.error("\(errorType, privacy: .public): \(String(describing: error), privacy: .public)")
+    return EngineError(error)?.displayMessage
   }
 }
 
@@ -738,12 +764,8 @@ extension CameraModel {
       stopStreaming()
       stopRecording()
 
-      var error = CameraCaptureError.unknownCaptureError
-      if let nsError = notification.userInfo?[AVCaptureSessionErrorKey] as? NSError {
-        let failureReason = nsError.localizedFailureReason ?? ""
-        error = .captureError("\(nsError.localizedDescription)\n\(failureReason)")
-      }
-      handleCaptureError(error)
+      let error = notification.userInfo?[AVCaptureSessionErrorKey] as? NSError
+      handleCaptureError(error ?? CameraCaptureError.unknownCaptureError)
     })
 
     captureSessionWasInterruptedNotificationPublisher = NotificationCenter.default.publisher(

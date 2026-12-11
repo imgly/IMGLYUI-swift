@@ -8,6 +8,8 @@ struct MenuPicker<Data: RandomAccessCollection>: View
   let title: LocalizedStringResource
   let data: Data
   @Binding var selection: Data.Element?
+  /// Shows Mixed in place of the selection, for several blocks with different values.
+  var isMixed = false
 
   var body: some View {
     HStack {
@@ -28,7 +30,9 @@ struct MenuPicker<Data: RandomAccessCollection>: View
           .labelStyle(.titleAndIcon) // Make sure to show labels for iOS 15
         } label: {
           HStack(spacing: 4) {
-            if let selection {
+            if isMixed {
+              Text(.imgly.localized("ly_img_editor_sheet_layer_label_mixed"))
+            } else if let selection {
               Text(selection.localizedStringResource)
             }
             Image(systemName: "chevron.up.chevron.down")

@@ -77,10 +77,10 @@ public struct AssetLoader: ViewModifier {
           return results
         }
 
-        if Task.isCancelled {
+        // A new search changes the id before SwiftUI cancels this task, so the results of the old search are dropped.
+        if Task.isCancelled || id != data.model.id {
           return
         }
-        assert(id == data.model.id)
         data.model.fetched(results)
       }
   }

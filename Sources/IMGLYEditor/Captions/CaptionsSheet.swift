@@ -13,6 +13,8 @@ import UniformTypeIdentifiers
 /// All engine access goes through ``CaptionsInteractor``, which centralizes the caption engine rules;
 /// every engine read is `isValid`-guarded so a block destroyed under a live row cannot crash the UI.
 struct CaptionsSheet: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglyEditorEnvironment) private var editorEnvironment
   /// The selected caption: accent ring, canvas selection, and a paused playhead seek that previews it.
@@ -611,7 +613,7 @@ struct CaptionsSheet: View {
   /// sheet. Generation outlives the sheet, so a failure can land while it is closed — an alert bound to
   /// sheet state would sit unseen until the user happened to reopen, or never be seen at all.
   private func reportGenerationFailure(_ key: String.LocalizationValue) {
-    interactor.handleError(Error(errorDescription: String(localized: .imgly.localized(key))))
+    interactor.handleError(EditorError(String(localized: .imgly.localized(key))))
   }
 
   // MARK: - Import (SRT/VTT)

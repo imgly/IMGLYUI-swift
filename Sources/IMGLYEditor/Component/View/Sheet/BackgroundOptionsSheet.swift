@@ -2,6 +2,8 @@
 import SwiftUI
 
 struct BackgroundOptionsSheet: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
 

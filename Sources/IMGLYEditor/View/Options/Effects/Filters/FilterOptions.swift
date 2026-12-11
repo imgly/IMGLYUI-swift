@@ -3,6 +3,8 @@
 import SwiftUI
 
 struct FilterOptions: View {
+  /// Observed, so that a change of a selected block refreshes this view.
+  @EnvironmentObject private var selectedBlockState: SelectedBlockState
   @EnvironmentObject private var interactor: Interactor
   @Environment(\.imglySelection) private var id
   @State private var sheetState: EffectSheetState = .selection
@@ -109,6 +111,8 @@ struct FilterOptions: View {
       sources: [.init(id: "ly.img.filter")],
       sheetState: $sheetState,
     )
+    // The source lists the filters of each group together, so a gap divides the groups, such as duotone and LUT bw.
+    .imgly.assetGridSection { AnyHashable($0.result.groups) }
   }
 
   private func identifier(for asset: AssetLoader.Asset) -> String? {

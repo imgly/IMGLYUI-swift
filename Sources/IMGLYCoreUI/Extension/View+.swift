@@ -115,6 +115,11 @@ public extension View {
     wrapped.environment(\.imglyAssetGridItemIndex, itemIndex)
   }
 
+  func assetGridSection(_ section: @escaping AssetGridSection)
+    -> some View {
+    wrapped.environment(\.imglyAssetGridSection, section)
+  }
+
   func assetGridOnAppear(_ onAppear: @escaping AssetGridOnAppear)
     -> some View {
     wrapped.environment(\.imglyAssetGridOnAppear, onAppear)

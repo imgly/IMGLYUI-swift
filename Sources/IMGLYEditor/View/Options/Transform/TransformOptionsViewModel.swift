@@ -118,25 +118,35 @@ extension TransformOptions {
       guard let engine = interactor.engine else { return }
       do {
         guard let scene = try engine.scene.get() else { return }
-        let pageID = try engine.getPage(interactor.page)
         let designUnit = try engine.scene.getDesignUnit()
         let fontUnit = try engine.scene.getFontSizeUnit()
-        let width = try engine.block.getWidth(pageID)
-        let height = try engine.block.getHeight(pageID)
         let dpi = try engine.block.getFloat(scene, property: "scene/dpi")
         let pixelFactor = try engine.block.getFloat(scene, property: "scene/pixelScaleFactor")
+        // A spread is one page block, so the chip shows the size of its page slices. A side is Mixed when the pages
+        // that the resize changes, which are all pages, differ on it.
+        let pages = try engine.getSortedPages().flatMap { page in
+          let pageSlices = try engine.block.getPageSlices(page)
+          return pageSlices.isEmpty ? [page] : pageSlices
+        }
+        let pageWidths = try pages.map { try engine.block.getWidth($0) }
+        let pageHeights = try pages.map { try engine.block.getHeight($0) }
 
         dimensions = PageDimensions(
-          width: CGFloat(width),
-          height: CGFloat(height),
           designUnit: designUnit,
           fontUnit: fontUnit,
           dpi: CGFloat(dpi),
           pixelScale: CGFloat(pixelFactor),
+          pageWidth: commonValue(pageWidths),
+          pageHeight: commonValue(pageHeights),
         )
       } catch {
         return
       }
+    }
+
+    private func commonValue(_ values: [Float]) -> CGFloat? {
+      guard let first = values.first, values.allSatisfy({ abs($0 - first) < 0.01 }) else { return nil }
+      return CGFloat(first)
     }
   }
 }

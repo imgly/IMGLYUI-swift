@@ -7,6 +7,9 @@ import SwiftUI
 
 @_spi(Internal) public typealias AssetGridItemIndex = @MainActor (_ asset: AssetLoader.Asset) -> AnyHashable?
 
+/// The section of `asset`. The grid puts the source padding between two neighbors of different sections.
+@_spi(Internal) public typealias AssetGridSection = @MainActor (_ asset: AssetLoader.Asset) -> AnyHashable
+
 @_spi(Internal) public typealias AssetGridOnAppear = @MainActor (ScrollViewProxy) -> Void
 
 extension EnvironmentValues {
@@ -23,6 +26,7 @@ extension EnvironmentValues {
 
   @Entry var imglyAssetGridSourcePadding: CGFloat = 0
   @Entry var imglyAssetGridItemIndex: AssetGridItemIndex = { _ in nil }
+  @Entry var imglyAssetGridSection: AssetGridSection = { $0.sourceID }
   @Entry var imglyAssetGridOnAppear: AssetGridOnAppear = { _ in }
   @Entry var imglyAssetGridExcludedSources = Set<String>()
   @Entry var imglyAssetGridShouldShowSingleItem: Bool = true
@@ -41,6 +45,7 @@ extension EnvironmentValues {
   @Environment(\.imglyAssetGridPlaceholderCount) private var placeholderCount
   @Environment(\.imglyAssetGridSourcePadding) private var sourcePadding
   @Environment(\.imglyAssetGridItemIndex) private var itemIndex
+  @Environment(\.imglyAssetGridSection) private var section
   @Environment(\.imglyAssetGridOnAppear) private var onAppear
   @Environment(\.imglyAssetGridExcludedSources) private var excludedSources
   @Environment(\.imglyAssetGridShouldShowSingleItem) private var shouldShowSingleItem
@@ -193,7 +198,7 @@ extension EnvironmentValues {
       if items.count != 1 || shouldShowSingleItem {
         ForEach(items, id: \.element.id) { index, asset in
           // `items`, not `data.model.assets`: the grid can place this item after a reload has emptied the model.
-          let padding: CGFloat = index > 0 && asset.sourceID != items[index - 1].element.sourceID ? sourcePadding : 0
+          let padding: CGFloat = index > 0 && section(asset) != section(items[index - 1].element) ? sourcePadding : 0
 
           item(.asset(asset))
             .modifier(AttributionSheet(asset: asset) {

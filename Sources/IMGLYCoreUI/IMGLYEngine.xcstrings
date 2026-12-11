@@ -273,6 +273,346 @@
         }
       }
     },
+    "ly_img_engine_error_block_linked_text_already_linked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Textblock ist bereits verknüpft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This text block is already linked"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_already_linked_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lösen Sie zuerst die Verknüpfung, oder wählen Sie einen Textblock, der nicht verknüpft ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove its link first, or choose a text block that is not linked."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_animated_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Textblock mit Keyframes oder Textzeiten kann nicht verknüpft werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A text block with keyframes or text timings can't be linked"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_animated_text_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen Sie zuerst die Keyframes des Textes und die Textzeiten. Textanimationen nach Zeile, Wort oder Buchstabe können bleiben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the keyframes of the text and the text timings first. Text animations by line, word or letter can stay."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_automatic_font_size" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein verknüpfter Textblock kann keine automatische Schriftgröße verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A linked text block can't use an automatic font size"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_automatic_font_size_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text, der nicht passt, fließt in den nächsten Textblock. Lösen Sie zuerst die Verknüpfung des Textblocks."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text that does not fit flows into the next text block. Remove the link of the text block first."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_block_not_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Textblock ist nicht leer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This text block is not empty"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_block_not_empty_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur ein leerer Textblock kann einen Text fortsetzen. Entfernen Sie zuerst seinen Text."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only an empty text block can continue a text. Remove its text first."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_block_not_last" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur der letzte verknüpfte Textblock kann das ändern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the last linked text block can change this"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_block_not_last_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text, der nicht passt, fließt in den nächsten Textblock. Ändern Sie den letzten Textblock, oder lösen Sie zuerst die Verknüpfung dieses Textblocks."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text that does not fit flows into the next text block. Change the last text block, or remove the link of this text block first."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_no_next_block" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Textblock hat keinen nächsten Textblock"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This text block has no next text block"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_no_next_block_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählen Sie einen Textblock, der mit einem nächsten Textblock verknüpft ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a text block that is linked to a next text block."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_self_link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Textblock kann nicht mit sich selbst verknüpft werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A text block can't be linked to itself"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_self_link_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählen Sie einen anderen Textblock."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose another text block."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_text_on_path" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Textblock mit Text auf einem Pfad kann nicht verknüpft werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A text block with text on a path can't be linked"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_text_on_path_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen Sie zuerst den Pfad vom Textblock."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the path from the text block first."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_text_warp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Textblock mit verformtem Text kann nicht verknüpft werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A text block with warped text can't be linked"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_text_warp_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen Sie zuerst die Verformung vom Textblock."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the warp from the text block first."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_vertical_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Textblock mit vertikalem Text kann nicht verknüpft werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A text block with vertical text can't be linked"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_vertical_text_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stellen Sie den Textblock zuerst auf horizontalen Text um."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set the text block to horizontal text first."
+          }
+        }
+      }
+    },
     "ly_img_engine_error_block_page_slice_move_index_invalid" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -405,6 +745,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reset unsupported container properties before moving the page."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_text_artwork_invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Definition der Textgrafik ist ungültig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text artwork definition is invalid."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_text_artwork_invalid_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib mindestens eine Zeile mit einer Grundlinie an. Jede Grafik braucht positive Abmessungen und ein gültiges SVG oder eine Bild-URI."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Provide at least one row with a nonzero baseline. Give each artwork layer positive bounds and a valid SVG or image URI."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_text_not_laid_out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Textblock ist noch nicht bereit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text block is not ready yet"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_text_not_laid_out_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versuchen Sie es gleich noch einmal."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again in a moment."
           }
         }
       }

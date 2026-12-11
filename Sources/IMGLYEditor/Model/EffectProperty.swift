@@ -1,5 +1,6 @@
 import Foundation
 @_spi(Internal) import IMGLYCore
+@_spi(Internal) import IMGLYCoreUI
 import IMGLYEngine
 import SwiftUI
 
@@ -21,6 +22,8 @@ struct EffectProperty: Identifiable {
     case color(supportsOpacity: Bool, defaultValue: CGColor?)
     case boolean(defaultValue: Bool)
     case `enum`(options: [EnumOption], defaultValue: String?)
+    /// Chips that pick one of eight hue ranges, and a slider per entry for that range.
+    case hspRanges(sliders: [HSPRangeSlider])
   }
 
   /// How a `.float`/`.double` value renders. Declared with the property
@@ -170,6 +173,88 @@ struct EffectProperty: Identifiable {
       )]
     default:
       []
+    }
+  }
+
+  /// The controls of the parameters that the program of a custom_shader effect declares. A label is the localization of
+  /// `ly_img_editor_sheet_effect_label_custom_shader_<name>`, or `..._<name>_option_<value>` for an option, when the
+  /// app has one. Otherwise it is the label of the definition in the language of `locale`, then in English, then the
+  /// parameter name.
+  @MainActor
+  static func customShaderProperties(
+    engine: Engine,
+    effect: Interactor.BlockID,
+    locale: Foundation.Locale = .current,
+  ) -> [EffectProperty] {
+    guard let id = try? engine.block.getCustomShaderProgramId(effect), !id.isEmpty,
+          let program = try? engine.block.getCustomShaderProgram(id) else { return [] }
+    return customShaderProperties(
+      program: program,
+      block: effect,
+      propertyPrefix: "effect/custom_shader/parameter/",
+      labelKeyPrefix: "ly_img_editor_sheet_effect_label_custom_shader_",
+      locale: locale,
+    )
+  }
+
+  /// The controls of the parameters of `program` on `block`. The property of a parameter is
+  /// `<propertyPrefix><type>/<name>`. A label is the localization of `<labelKeyPrefix><name>`, or
+  /// `<labelKeyPrefix><name>_option_<value>` for an option, when the app has one. Otherwise it is the label of the
+  /// definition in the language of `locale`, then in English, then the parameter name.
+  static func customShaderProperties(
+    program: CustomShaderProgramDefinition,
+    block: Interactor.BlockID,
+    propertyPrefix: String,
+    labelKeyPrefix: String,
+    locale: Foundation.Locale = .current,
+  ) -> [EffectProperty] {
+    let language = locale.language.languageCode?.identifier ?? "en"
+    let pick = { (labels: [String: String], fallback: String, key: String) -> LocalizedStringResource in
+      let text = LocalizationTable.imglyCoreUI.localizedStringIfPresent(forKey: key)
+        ?? labels[locale.identifier(.bcp47)] ?? labels[language] ?? labels["en"] ?? fallback
+      // The label is the customer's own text, so it is no key of a strings table.
+      return LocalizedStringResource(stringLiteral: text)
+    }
+    // The same key as on Android, where a resource name allows only letters, digits and "_".
+    let key = { (parts: String...) in
+      labelKeyPrefix + parts.map { part in
+        String(part.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") ? $0 : "_" })
+      }.joined(separator: "_option_")
+    }
+    return program.parameters.compactMap { parameter -> EffectProperty? in
+      switch parameter {
+      case let .float(name, label, defaultValue, minimum, maximum):
+        EffectProperty(
+          label: pick(label, name, key(name)),
+          value: .float(range: minimum ... maximum, defaultValue: defaultValue),
+          property: .raw("\(propertyPrefix)float/\(name)"),
+          id: block,
+        )
+      case let .enumeration(name, label, options, defaultValue):
+        EffectProperty(
+          label: pick(label, name, key(name)),
+          value: .enum(
+            options: options.map { EnumOption(id: $0.value, label: pick($0.label, $0.value, key(name, $0.value))) },
+            defaultValue: defaultValue,
+          ),
+          property: .raw("\(propertyPrefix)enum/\(name)"),
+          id: block,
+        )
+      case let .color(name, label, red, green, blue, alpha):
+        EffectProperty(
+          label: pick(label, name, key(name)),
+          value: .color(
+            supportsOpacity: true,
+            defaultValue: CGColor(srgbRed: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue),
+                                  alpha: CGFloat(alpha)),
+          ),
+          property: .raw("\(propertyPrefix)color/\(name)"),
+          id: block,
+        )
+      // A newer engine can declare a parameter type that this editor has no control for, so it shows none.
+      @unknown default:
+        nil
+      }
     }
   }
 
@@ -494,6 +579,33 @@ struct EffectProperty: Identifiable {
           id: selection,
         ),
       ]
+    case .hspSelectiveAdjustments:
+      [EffectProperty(
+        label: .imgly.localized("ly_img_editor_sheet_effect_label_hsp_range"),
+        value: .hspRanges(sliders: [
+          HSPRangeSlider(prefix: "hue", label: .imgly.localized("ly_img_editor_sheet_effect_label_hsp_range_hue")),
+          HSPRangeSlider(
+            prefix: "saturation",
+            label: .imgly.localized("ly_img_editor_sheet_effect_label_hsp_range_saturation"),
+          ),
+          HSPRangeSlider(
+            prefix: "perceivedBrightness",
+            label: .imgly.localized("ly_img_editor_sheet_effect_label_hsp_range_brightness"),
+          ),
+        ]),
+        property: .raw("effect/hsp_selective_adjustments"),
+        id: selection,
+      )]
+    case .blackAndWhiteColorMixer:
+      [EffectProperty(
+        label: .imgly.localized("ly_img_editor_sheet_effect_label_hsp_range"),
+        value: .hspRanges(sliders: [HSPRangeSlider(
+          prefix: "perceivedBrightness",
+          label: .imgly.localized("ly_img_editor_sheet_effect_label_hsp_range_brightness"),
+        )]),
+        property: .raw("effect/black_and_white_color_mixer"),
+        id: selection,
+      )]
     default:
       []
     }

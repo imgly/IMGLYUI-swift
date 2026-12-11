@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CanvasAction<Action: View>: ViewModifier {
   @EnvironmentObject private var interactor: Interactor
+  @EnvironmentObject private var selectionBox: SelectionBox
 
   let anchor: UnitPoint
   let topSafeAreaInset: CGFloat
@@ -27,7 +28,7 @@ struct CanvasAction<Action: View>: ViewModifier {
   @Environment(\.layoutDirection) private var layoutDirection
   @State private var actionViewSize: CGSize = .zero
 
-  /// Compute safe rect because `interactor.selection.boundingBox` does not contain the gizmos.
+  /// Compute safe rect because `selectionBox.rect` does not contain the gizmos.
   private func safeRect(for rect: CGRect) -> CGRect {
     let rotation = interactor.rotationForSelection ?? 0
     let gizmoLength: CGFloat = 48
@@ -118,8 +119,8 @@ struct CanvasAction<Action: View>: ViewModifier {
           )
         #endif
 
-        if let selection = interactor.selection {
-          let rect = selection.boundingBox
+        if interactor.selection != nil {
+          let rect = selectionBox.rect
           let safeRect = safeRect(for: rect)
           action
             .background(GeometryReader { geo -> Color in

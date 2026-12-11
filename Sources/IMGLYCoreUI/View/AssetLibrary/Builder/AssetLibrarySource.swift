@@ -32,6 +32,7 @@ public struct AssetLibrarySource<Destination: View, Preview: View, Accessory: Vi
 
   private let title: (_ group: String?) -> LocalizedStringResource
   private let source: AssetLoader.SourceData
+  private var hidesWhenUnregistered = false
   @ViewBuilder private let destination: () -> Destination
   @ViewBuilder private let preview: () -> Preview
   @ViewBuilder private let accessory: () -> Accessory
@@ -116,15 +117,29 @@ public struct AssetLibrarySource<Destination: View, Preview: View, Accessory: Vi
           }
         }
       }
-    } else {
-      AssetLibrarySectionView(title(nil)) {
-        content
-      } preview: {
-        preview().imgly.assetLibrary(sources: sources)
-      } accessory: {
-        accessory().imgly.assetLibrary(sources: sources)
+    } else if hidesWhenUnregistered {
+      ExpandGroups(sourceID: source.id) { _ in
+        flatSection
       }
+    } else {
+      flatSection
     }
+  }
+
+  private var flatSection: some View {
+    AssetLibrarySectionView(title(nil)) {
+      content
+    } preview: {
+      preview().imgly.assetLibrary(sources: sources)
+    } accessory: {
+      accessory().imgly.assetLibrary(sources: sources)
+    }
+  }
+
+  func hidingWhenUnregistered() -> Self {
+    var copy = self
+    copy.hidesWhenUnregistered = true
+    return copy
   }
 
   public func debugPrint(_ level: Int) {

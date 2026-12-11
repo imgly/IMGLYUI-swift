@@ -39,15 +39,16 @@ private struct PhotoRollImportOverlay: ViewModifier {
       }
     }
     .animation(.easeInOut(duration: 0.3), value: isOverlayVisible)
-    .onReceive(NotificationCenter.default.publisher(for: .PhotoRollImportStarted)) { _ in
+    .onReceive(NotificationCenter.default.publisher(for: .PhotoRollImportStarted).receive(on: RunLoop.main)) { _ in
       isImporting = true
     }
-    .onReceive(NotificationCenter.default.publisher(for: .PhotoRollImportCompleted)) { notification in
-      isImporting = false
+    .onReceive(NotificationCenter.default.publisher(for: .PhotoRollImportCompleted)
+      .receive(on: RunLoop.main)) { notification in
+        isImporting = false
 
-      if let error = notification.userInfo?["error"] as? Error {
-        onError?(error)
-      }
+        if let error = notification.userInfo?["error"] as? Error {
+          onError?(error)
+        }
     }
     .task(id: isImporting) {
       if isImporting {
