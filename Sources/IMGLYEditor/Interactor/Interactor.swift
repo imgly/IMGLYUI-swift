@@ -78,6 +78,7 @@ import SwiftUI
   var export = ExportSheetState()
   var dismiss: DismissAction?
   var assetLibrary: any AssetLibrary
+  @Published private(set) var registeredTextDesignSources: Set<String> = []
 
   typealias BlockID = IMGLYEngine.DesignBlockID
   typealias BlockType = IMGLYEngine.DesignBlockType
@@ -1100,11 +1101,16 @@ extension Interactor {
     }
 
     /// Reads the line height of the first paragraph at the text cursor, or of the first paragraph outside text
-    /// editing. A paragraph can have its own line height, which `text/lineHeight` does not report.
+    /// editing. A paragraph can have its own line height, which `text/lineHeight` does not report. A later linked
+    /// block that shows no text has no paragraph, and the engine refuses paragraph 0 for it, so it reads the block
+    /// value.
     static func textLineHeight() -> Interactor.PropertyGetter<Float> {
-      { engine, block, _, _ in
+      { engine, block, propertyBlock, property in
         let paragraphs = try engine.block.getTextParagraphIndices(block, in: engine.block.getTextCursorRange())
-        return try engine.block.getTextLineHeight(block, paragraphIndex: paragraphs.first ?? 0)
+        guard let paragraph = paragraphs.first else {
+          return try engine.block.get(block, propertyBlock, property: property)
+        }
+        return try engine.block.getTextLineHeight(block, paragraphIndex: paragraph)
       }
     }
   }
@@ -1179,16 +1185,20 @@ extension Interactor {
     }
 
     /// Writes the line height to the paragraphs at the text cursor, or to every paragraph outside text editing. A
-    /// write of `text/lineHeight` leaves a paragraph with its own line height unchanged.
+    /// write of `text/lineHeight` leaves a paragraph with its own line height unchanged. A later linked block that
+    /// shows no text has no paragraph, so outside text editing it compares the block value.
     static func textLineHeight() -> Interactor.PropertySetter<Float> {
-      { engine, blocks, _, _, value, completion in
+      { engine, blocks, propertyBlock, property, value, completion in
         let cursorRange = try engine.block.getTextCursorRange()
         var didChange = false
         for block in blocks {
           let paragraphs = try engine.block.getTextParagraphIndices(block, in: cursorRange)
-          guard try paragraphs.contains(where: {
-            try engine.block.getTextLineHeight(block, paragraphIndex: $0) != value
-          }) else { continue }
+          let lineHeights: [Float] = if paragraphs.isEmpty, cursorRange == nil {
+            try [engine.block.get(block, propertyBlock, property: property)]
+          } else {
+            try paragraphs.map { try engine.block.getTextLineHeight(block, paragraphIndex: $0) }
+          }
+          guard lineHeights.contains(where: { $0 != value }) else { continue }
           if cursorRange == nil {
             // Without a paragraph index, the engine also clears each paragraph's own line height.
             try engine.block.setTextLineHeight(block, lineHeight: value)
@@ -1409,6 +1419,10 @@ extension Interactor: AssetLibraryInteractor {
     return asset
   }
 
+  @_spi(Internal) public func registeredImageCodecs() -> [ImageCodecDescriptor] {
+    (try? engine?.editor.unstable_getRegisteredImageCodecs()) ?? []
+  }
+
   @_spi(Internal) public func uploadAsset(to sourceID: String, asset: AssetUpload) async throws -> AssetResult {
     do {
       let asset = try await Self.uploadAsset(interactor: self, engine: engine, to: sourceID, asset: asset)
@@ -1437,8 +1451,9 @@ extension Interactor: AssetLibraryInteractor {
     Task(priority: .userInitiated) {
       defer { isAddingAsset = false }
       do {
+        let isTextDesign = asset.isTextDesign(sourceID: sourceID)
         if sheet.isReplacing, let id = selection?.blocks.first {
-          if sourceID == "ly.img.text.designs" {
+          if isTextDesign {
             do {
               try await engine.asset.applyToBlock(sourceID: sourceID, assetResult: asset, block: id)
               try engine.editor.addUndoStep()
@@ -1508,13 +1523,13 @@ extension Interactor: AssetLibraryInteractor {
           }
         } else {
           let addToBackgroundTrack = sheet.content == .clip
-          let parent = sourceID == "ly.img.text.designs" ? try engine.scene.getCurrentPage() : nil
+          let parent = isTextDesign ? try engine.scene.getCurrentPage() : nil
           let placement = AssetPlacement(parent: parent)
 
           if let id = try await engine.asset.apply(sourceID: sourceID, assetResult: asset, placement: placement) {
             guard let pageID = try engine.scene.getCurrentPage() else { return }
             // The layout can finish after a page switch. Keep the engine's original placement in that case.
-            if sourceID == "ly.img.text.designs", try engine.block.getParent(id) != pageID {
+            if isTextDesign, try engine.block.getParent(id) != pageID {
               if let label = asset.label {
                 try engine.block.setMetadata(id, key: "name", value: label)
               }
@@ -2062,6 +2077,7 @@ extension Interactor {
         try await config.callbacks.onCreate(engine)
 
         try await performPostOnCreateSetup(engine)
+        observeTextDesignSources(engine.asset)
 
         if engine.asset.findAllSources().contains("ly.img.typeface") {
           try await fontLibrary.loadFromAssetSource(
@@ -2967,6 +2983,23 @@ extension Interactor {
     }
   }
 
+  private func observeTextDesignSources(_ asset: AssetAPI) {
+    let ids = AssetLibrarySection.textDesignSourceIDs
+    registeredTextDesignSources = ids.intersection(asset.findAllSources())
+    asset.onAssetSourceAddedPublisher
+      .map { ($0, true) }
+      .merge(with: asset.onAssetSourceRemovedPublisher.map { ($0, false) })
+      .sink { [weak self] id, added in
+        guard let self, ids.contains(id) else { return }
+        if added {
+          registeredTextDesignSources.insert(id)
+        } else {
+          registeredTextDesignSources.remove(id)
+        }
+      }
+      .store(in: &cancellables)
+  }
+
   /// Bridges engine asset-source changes to the asset library. When
   /// `engine.asset.assetSourceContentsChanged(sourceID:)` fires — whether from
   /// an `addAsset`/`removeAsset` call or an explicit notification — the open
@@ -3526,6 +3559,22 @@ extension PageOverviewState {
 extension Interactor: VideoDurationConstraintsProviding {
   var videoDurationConstraints: VideoDurationConstraints {
     timelineProperties.videoDurationConstraints
+  }
+}
+
+private extension AssetResult {
+  func isTextDesign(sourceID: String) -> Bool {
+    guard !id.isEmpty, let json = payload?.stylePreset,
+          let preset = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+          let properties = preset["properties"] as? [String: Any],
+          properties["text/designPreset"] as? String == id else { return false }
+
+    if let target = preset["blockType"] as? String, !target.isEmpty, target != DesignBlockType.text.rawValue {
+      return false
+    }
+    // The engine validates the rules. Older catalogs reference built-in rules by ID.
+    return preset["textDesignRules"] != nil ||
+      (id.hasPrefix("imgly_text_design_") && (sourceID == "ly.img.text.designs" || sourceID == "ly.img.text.styles"))
   }
 }
 

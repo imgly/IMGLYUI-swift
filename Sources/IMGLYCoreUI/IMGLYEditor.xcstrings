@@ -1361,6 +1361,23 @@
         }
       }
     },
+    "ly_img_editor_asset_library_section_custom_text_designs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Textdesigns"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom Text Designs"
+          }
+        }
+      }
+    },
     "ly_img_editor_asset_library_section_doodle" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -72,7 +72,7 @@ struct Sheet: View {
         sheet(mode)
       }
     }
-    .imgly.assetLibrary(interactor: interactor)
+    .imgly.assetLibrary(interactor: interactor, registeredSources: interactor.registeredTextDesignSources)
     .imgly.assetLibraryDismissButton {
       SheetDismissButton()
       // Don't apply .buttonStyle(.borderless)! It breaks asset library search and dismiss button on iOS 17.

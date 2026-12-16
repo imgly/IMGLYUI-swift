@@ -210,34 +210,28 @@ private struct Random: RandomNumberGenerator {
   }
 
   func zoomToSelectedText(_ insets: EdgeInsets?, canvasHeight: CGFloat) throws {
-    let paddingTop = insets?.top ?? 0
-    let paddingBottom = insets?.bottom ?? 0
+    let viewportTop = insets?.top ?? 0
+    let viewportBottom = canvasHeight - (insets?.bottom ?? 0)
+    let viewportHeight = viewportBottom - viewportTop
+    guard viewportHeight > 0, engine.block.findAllSelected().count == 1 else { return }
 
-    let overlapTop: CGFloat = 50
-    let overlapBottom: CGFloat = 50
+    let cursorPosY = CGFloat(engine.editor.getTextCursorPositionInScreenSpaceY())
+    // The cursor has no position until the first text layout.
+    guard cursorPosY != 0 else { return }
 
-    let selectedTexts = engine.block.findAllSelected()
-    if selectedTexts.count == 1 {
-      let cursorPosY = CGFloat(engine.editor.getTextCursorPositionInScreenSpaceY())
-      // The first cursorPosY is 0 if no cursor has been layouted yet. Then we ignore zoom commands.
-      let cursorPosIsValid = cursorPosY != 0
-      if !cursorPosIsValid {
-        return
-      }
-      let visiblePageAreaY = (canvasHeight - overlapBottom - paddingBottom)
+    let margin = min(50, viewportHeight / 2)
+    let top = viewportTop + margin
+    let bottom = max(top, viewportBottom - margin)
+    let targetY = min(max(cursorPosY, top), bottom)
+    guard cursorPosY != targetY else { return }
 
-      let visiblePageAreaYCanvas = try pointToCanvasUnit(visiblePageAreaY)
-      let cursorPosYCanvas = try pointToCanvasUnit(cursorPosY)
-      let cameraPosY = try engine.block.getPositionY(getCamera())
-
-      let newCameraPosY = cursorPosYCanvas + cameraPosY - visiblePageAreaYCanvas
-
-      if cursorPosY > visiblePageAreaY ||
-        cursorPosY < (overlapTop + paddingTop) {
-        try engine.block.overrideAndRestore(getCamera(), scope: .key(.layerMove)) {
-          try engine.block.setPositionY($0, value: newCameraPosY)
-        }
-      }
+    // Let the user pan a selection above the top margin while keeping it clear of the keyboard.
+    if cursorPosY < top, try engine.block.getTextCursorRange()?.isEmpty == false {
+      return
+    }
+    let offset = try pointToCanvasUnit(cursorPosY - targetY)
+    try engine.block.overrideAndRestore(getCamera(), scope: .key(.layerMove)) {
+      try engine.block.setPositionY($0, value: engine.block.getPositionY($0) + offset)
     }
   }
 

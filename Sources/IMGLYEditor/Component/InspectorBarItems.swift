@@ -1,7 +1,20 @@
 @_spi(Internal) import IMGLYCore
-import IMGLYCoreUI
+@_spi(Internal) import IMGLYCoreUI
 import IMGLYEngine
 import SwiftUI
+
+extension InspectorBar.Context {
+  @MainActor
+  @usableFromInline
+  var textDesignPresets: AssetLibraryContent {
+    DefaultAssetLibrary.textDesignPresets
+  }
+
+  @usableFromInline
+  func hasTextDesigns(in sources: [String]) -> Bool {
+    !AssetLibrarySection.textDesignSourceIDs.isDisjoint(with: sources)
+  }
+}
 
 public extension InspectorBar {
   /// A namespace for inspector bar buttons.
@@ -1079,42 +1092,48 @@ public extension InspectorBar.Buttons {
   /// - Parameters:
   ///   - action: The action to perform when the user triggers the button. By default,
   /// ``EditorEvent/openSheet(type:)`` event is invoked with sheet type ``SheetType/libraryReplace(style:content:)``
-  /// using the default text style presets library content. A linked text block gets no curved text presets.
+  /// using the default text presets and registered Text Designs.
+  /// Linked text blocks omit curved text and Text Designs.
   ///   - title: The title view which is used to label the button. By default, the `Text` with localization key
   /// `ly_img_editor_inspector_bar_button_text_styles` is used.
   ///   - icon: The icon view which is used to label the button. By default, the `Image`
   /// ``IMGLYCore/IMGLY/textStyles`` is used.
   ///   - isEnabled: Whether the button is enabled. By default, it is always `true`.
   ///   - isVisible: Whether the button is visible. By default, it is only `true` if the selected design block type is
-  /// `DesignBlockType.text`, its engine scope `"text/character"` is allowed, and a text style or design source is
-  /// registered.
+  /// `DesignBlockType.text`, its engine scope `"text/character"` is allowed, and a source of styles or eligible
+  /// Text Designs is available.
   /// - Returns: The created button.
   static func textPresets(
     action: @escaping InspectorBar.Context.To<Void> = { context in
-      // The engine refuses a text path on a text chain frame, so a chain frame gets no Text Designs and no curved text.
+      let sources = context.engine.asset.findAllSources()
+      // The engine refuses paths on a text chain frame, including those used by Text Designs.
       let isInTextChain = try context.engine.block.getLinkedTextBlocks(context.selection.block).count > 1
+      // Keep both optional sections in the open sheet. They follow source registration while it is visible.
+      let designs = context.textDesignPresets
       context.eventHandler.send(.openSheet(type: .libraryReplace(
         .imgly.localized("ly_img_editor_inspector_bar_button_text_styles"),
         style: .only(detent: .imgly.medium),
       ) {
         // Text Combinations are excluded — they are a group (a different block type).
-        AssetLibraryGroup(.imgly.localized("ly_img_editor_asset_library_section_plain_text")) {
-          AssetLibrarySource.textPreset(
-            .titleForGroup { TextPresetsGrid.sectionTitle(for: $0) },
-            source: .init(id: "ly.img.text"),
-          )
+        if sources.contains("ly.img.text") {
+          AssetLibraryGroup(.imgly.localized("ly_img_editor_asset_library_section_plain_text")) {
+            AssetLibrarySource.textPreset(
+              .titleForGroup { TextPresetsGrid.sectionTitle(for: $0) },
+              source: .init(id: "ly.img.text"),
+            )
+          }
         }
-        if isInTextChain {
-          AssetLibrarySource.textPreset(
-            .title(.imgly.localized("ly_img_editor_asset_library_section_text_styles")),
-            source: .init(id: "ly.img.text.styles"),
-          )
-        } else {
+        if sources.contains("ly.img.text.styles") {
           DefaultAssetLibrary.textStylePresetGroups
-          AssetLibrarySource.textPreset(
-            .title(.imgly.localized("ly_img_editor_asset_library_section_curve_text")),
-            source: .init(id: "ly.img.text.curves"),
-          )
+        }
+        if !isInTextChain {
+          designs
+          if sources.contains("ly.img.text.curves") {
+            AssetLibrarySource.textPreset(
+              .title(.imgly.localized("ly_img_editor_asset_library_section_curve_text")),
+              source: .init(id: "ly.img.text.curves"),
+            )
+          }
         }
       }))
     },
@@ -1127,7 +1146,9 @@ public extension InspectorBar.Buttons {
       let sources = $0.engine.asset.findAllSources()
       return try $0.selection.type == .text &&
         $0.engine.block.isAllowedByScope($0.selection.block, key: "text/character") &&
-        (sources.contains("ly.img.text.styles") || sources.contains("ly.img.text.designs"))
+        (sources.contains("ly.img.text.styles") ||
+          ($0.hasTextDesigns(in: sources) &&
+            $0.engine.block.getLinkedTextBlocks($0.selection.block).count <= 1))
     },
   ) -> some InspectorBar.Item {
     InspectorBar.Button(id: ID.textPresets, action: action, label: { context in
@@ -1168,12 +1189,11 @@ public extension InspectorBar.Buttons {
       blockAPI.isAllowedByScope(block, key: "layer/resize") &&
       !blockAPI.isTransformLocked(block) &&
       blockAPI.unstable_findLockingVariableBinding(block, edit: .resizeHeight) == nil &&
-      !blockAPI.hasMetadata(block, key: "cesdk/textDesign/fixedRows") &&
+      blockAPI.getBool(block, property: "text/designHasVariations") &&
       !blockAPI.referencesAnyVariables(block) &&
       blockAPI.getVariableBinding(block, property: "text/fontSize") == nil &&
       blockAPI.getVariableBinding(block, property: "text/typeface") == nil &&
-      blockAPI.getVariableBinding(block, property: "text/designSeed") == nil &&
-      (try? blockAPI.getString(block, property: "text/designPreset").isEmpty) == false
+      blockAPI.getVariableBinding(block, property: "text/designSeed") == nil
   }
 
   /// Creates a ``InspectorBar/Button`` that opens the Text on Path sheet.

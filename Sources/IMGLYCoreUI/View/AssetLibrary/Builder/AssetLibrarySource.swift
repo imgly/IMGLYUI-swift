@@ -118,7 +118,7 @@ public struct AssetLibrarySource<Destination: View, Preview: View, Accessory: Vi
         }
       }
     } else if hidesWhenUnregistered {
-      ExpandGroups(sourceID: source.id) { _ in
+      RegisteredAssetSources(sources: sources) { _ in
         flatSection
       }
     } else {
@@ -145,6 +145,21 @@ public struct AssetLibrarySource<Destination: View, Preview: View, Accessory: Vi
   public func debugPrint(_ level: Int) {
     print(String(repeating: "  ", count: level) + "Source",
           title(nil), id, source.id, source.expandGroups, source.config.groups ?? "")
+  }
+}
+
+/// Optional sections and the combined preview use the same registration snapshot.
+struct RegisteredAssetSources<Content: View>: View {
+  let sources: [AssetLoader.SourceData]
+  @ViewBuilder let content: ([AssetLoader.SourceData]) -> Content
+  @EnvironmentObject private var interactor: AnyAssetLibraryInteractor
+
+  var body: some View {
+    let visible = interactor.visibleSources(in: sources)
+    if !visible.isEmpty {
+      // AssetLoader owns its initial source list in a StateObject. Reset it if that list changes.
+      content(visible).id(visible)
+    }
   }
 }
 

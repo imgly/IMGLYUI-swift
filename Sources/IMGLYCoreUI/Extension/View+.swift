@@ -35,8 +35,8 @@ public extension View {
 
 @_spi(Internal) public extension IMGLY where Wrapped: View {
   @MainActor
-  func assetLibrary(interactor: some AssetLibraryInteractor) -> some View {
-    wrapped.environmentObject(AnyAssetLibraryInteractor(erasing: interactor))
+  func assetLibrary(interactor: some AssetLibraryInteractor, registeredSources: Set<String> = []) -> some View {
+    wrapped.environmentObject(AnyAssetLibraryInteractor(erasing: interactor, registeredSources: registeredSources))
   }
 
   @MainActor

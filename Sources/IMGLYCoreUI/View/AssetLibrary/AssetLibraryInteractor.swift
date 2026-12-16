@@ -27,12 +27,18 @@ import UIKit
   func addAsset(to sourceID: String, asset: AssetDefinition) async throws -> AssetDefinition
 
   func uploadAsset(to sourceID: String, asset: AssetUpload) async throws -> AssetResult
+  /// The image codecs registered in the engine, read now.
+  func registeredImageCodecs() -> [ImageCodecDescriptor]
   func assetTapped(sourceID: String, asset: AssetResult)
 
   typealias AssetUpload = () throws -> AssetUploadResult
 }
 
 @_spi(Internal) public extension AssetLibraryInteractor {
+  func registeredImageCodecs() -> [ImageCodecDescriptor] {
+    []
+  }
+
   func uploadImage(to sourceID: String, url: () throws -> URL) async throws -> AssetResult {
     try await uploadAsset(to: sourceID) {
       try .init(url: url(), blockType: .graphic, blockKind: .key(.image), fillType: .image)
@@ -55,8 +61,9 @@ import UIKit
     try await Self.uploadAsset(interactor: self, to: sourceID, asset: asset)
   }
 
-  /// - Parameter engine: Draws the thumbnail of an SVG image, which the library tiles cannot decode. Without it, the
-  /// SVG file is the thumbnail.
+  /// - Parameter engine: Reads the size of an image in a registered codec's format, such as QOI, and draws the
+  /// thumbnail of it or of an SVG image, which the library tiles cannot decode. Without it, the SVG file is the
+  /// thumbnail and a codec format's upload fails.
   static func uploadAsset(interactor: any AssetLibraryInteractor, engine: Engine? = nil,
                           to sourceID: String, asset: AssetUpload) async throws -> AssetResult {
     let assetResult = try asset()
@@ -175,8 +182,13 @@ private func getMedia(url: URL, thumbURL: URL?, fillType: FillType, engine: Engi
     if let size = UIImage(data: data)?.size {
       return .init(size: size, thumbURL: thumbURL ?? url, duration: nil)
     }
-    // `UIImage` cannot read SVG, so its size comes from the SVG document, and the engine draws its thumbnail.
-    guard let size = svgImageSize(data) else {
+    // `UIImage` reads neither SVG nor the formats of registered codecs, such as QOI. The size comes from the SVG
+    // document or the engine, and the engine draws the thumbnail.
+    var size = svgImageSize(data)
+    if size == nil, let engine {
+      size = try? await imageSize(of: url, engine: engine)
+    }
+    guard let size else {
       throw Error(errorDescription: "Unsupported image data.")
     }
     // Without a drawn thumbnail the tile shows an error, but the upload still adds the image.
@@ -212,6 +224,13 @@ private func getMedia(url: URL, thumbURL: URL?, fillType: FillType, engine: Engi
   default:
     throw Error(errorDescription: "Unsupported block type for upload.")
   }
+}
+
+/// The size of the image at `url`, read by `engine`, which also reads the formats of the registered codecs.
+@MainActor
+private func imageSize(of url: URL, engine: Engine) async throws -> CGSize {
+  let info = try await engine.editor.unstable_getImageInfo(url: url)
+  return CGSize(width: info.width, height: info.height)
 }
 
 /// A WebP preview of the image at `url`, drawn by `engine` on a hidden block of the scene, because the engine draws

@@ -12,7 +12,7 @@ enum ClipboardBlocks {
   static let portableSchemes = ["http", "https"]
 
   /// The schemes that the copy for this engine keeps as they are: a paste in this session loads them again.
-  static let sessionSchemes = ["buffer", "blob", "bundle", "file", "http", "https", "opfs", "data"]
+  static let sessionSchemes = ["buffer", "blob", "bundle", "file", "http", "https", "opfs", "data", "ph"]
 
   /// The blocks name each carried resource by a URL with this prefix, unique to the copy, so the relocation after a
   /// paste moves no URL that the scene already uses.

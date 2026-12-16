@@ -129,11 +129,6 @@ struct ColorOptions: View {
           addUndoStep()
         }
       }
-      .onChange(of: showColorPicker) { newValue in
-        if newValue {
-          colorsWithUndo.wrappedValue = colors
-        }
-      }
     }
   }
 }

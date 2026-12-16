@@ -416,13 +416,22 @@ public extension AssetLibrarySection {
     )
   }
 
-  internal static var defaultTextDesigns: Self {
-    .textPreset(
-      id: "ly.img.section.text.designs",
-      title: .imgly.localized("ly_img_editor_asset_library_section_text_designs"),
-      source: .init(id: "ly.img.text.designs"),
-    )
+  internal static var textDesignSections: [Self] {
+    [
+      .textPreset(
+        id: "ly.img.section.text.designs",
+        title: .imgly.localized("ly_img_editor_asset_library_section_text_designs"),
+        source: .init(id: "ly.img.text.designs"),
+      ),
+      .textPreset(
+        id: "ly.img.section.text.designs.custom",
+        title: .imgly.localized("ly_img_editor_asset_library_section_custom_text_designs"),
+        source: .init(id: "ly.img.text.designs.custom"),
+      ),
+    ]
   }
+
+  static let textDesignSourceIDs = Set(textDesignSections.map(\.source.id))
 
   static var defaultTextCurves: Self {
     .textPreset(

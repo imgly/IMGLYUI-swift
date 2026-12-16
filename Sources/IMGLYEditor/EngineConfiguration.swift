@@ -185,12 +185,16 @@ public enum OnExport {
       throw EditorError("No scene was found.")
     }
     let mimeType = mimeType ?? .pdf
-    let data = try await engine.block.export(scene, mimeType: mimeType) { engine in
-      try engine.scene.getPages().forEach {
-        try engine.block.setScopeEnabled($0, key: "layer/visibility", enabled: true)
-        try engine.block.setVisible($0, visible: true)
-      }
-    }
+    let data = try await engine.block.export(
+      scene,
+      mimeType: mimeType,
+      onPreExportWorker: { (engine: isolated EngineActor) in
+        try engine.scene.getPages().forEach {
+          try engine.block.setScopeEnabled($0, key: "layer/visibility", enabled: true)
+          try engine.block.setVisible($0, visible: true)
+        }
+      },
+    )
     return (data, mimeType.uniformType)
   }
 
@@ -215,12 +219,17 @@ public enum OnExport {
     let contentType = mimeType.uniformType
     let url = url ?? FileManager.default.temporaryDirectory
       .appendingPathComponent("Export", conformingTo: contentType)
-    try await engine.block.export(scene, to: url, mimeType: mimeType, onPreExport: { engine in
-      try engine.scene.getPages().forEach {
-        try engine.block.setScopeEnabled($0, key: "layer/visibility", enabled: true)
-        try engine.block.setVisible($0, visible: true)
-      }
-    })
+    try await engine.block.export(
+      scene,
+      to: url,
+      mimeType: mimeType,
+      onPreExportWorker: { (engine: isolated EngineActor) in
+        try engine.scene.getPages().forEach {
+          try engine.block.setScopeEnabled($0, key: "layer/visibility", enabled: true)
+          try engine.block.setVisible($0, visible: true)
+        }
+      },
+    )
     return (url, contentType)
   }
 
@@ -241,7 +250,7 @@ public enum OnExport {
     eventHandler.send(.exportProgress(.relative(0)))
     let mimeType = mimeType ?? .mp4
     let options = VideoExportOptions(duration: duration ?? 0)
-    let stream = try await engine.block.exportVideo(page, mimeType: mimeType, options: options) { _ in }
+    let stream = try await engine.block.exportVideo(page, mimeType: mimeType, options: options)
 
     var lastReportedProgress = 0
     for try await export in stream {

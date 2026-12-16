@@ -106,8 +106,8 @@ struct FillColorOptions: View {
   }
 }
 
-/// The picker writes back the `CGColor` that it read when it opens. `Color(cgColor:)` reads a Gray `CGColor` as RGB,
-/// so a color whose `cgColor` is the written value is unchanged too.
+/// `Color(cgColor:)` reads a Gray `CGColor` as RGB. Treat an identical `CGColor` as unchanged to preserve the original
+/// engine color space.
 func isUnchanged(_ original: Interactor.Color, color: Interactor.Color, cgColor: CGColor) -> Bool {
   original == color || original.cgColor == cgColor
 }

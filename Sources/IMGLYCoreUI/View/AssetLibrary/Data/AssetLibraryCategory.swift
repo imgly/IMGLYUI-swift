@@ -103,19 +103,14 @@ public extension AssetLibraryCategory {
     )
   }
 
-  /// Default text category: plain text, text styles, text designs, text combinations, and curved text.
+  /// Default text category, including Text Designs when their sources are registered.
   static var defaultText: Self {
     .init(
       id: ID.text,
       title: .imgly.localized("ly_img_editor_asset_library_title_text"),
       icon: Image(systemName: "textformat.alt"),
-      sections: [
-        .defaultTextPlain,
-        .defaultTextStyles,
-        .defaultTextDesigns,
-        .defaultTextComponents,
-        .defaultTextCurves,
-      ],
+      sections: [.defaultTextPlain, .defaultTextStyles] + AssetLibrarySection.textDesignSections +
+        [.defaultTextComponents, .defaultTextCurves],
     )
   }
 

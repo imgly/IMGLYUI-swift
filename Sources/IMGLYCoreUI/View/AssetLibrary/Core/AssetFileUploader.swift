@@ -41,11 +41,14 @@ struct AssetFileUploader: ViewModifier {
                 contentType = allowedContentType
               }
 
+              // A registered codec's format may have no system image type; the picker only offered it as an image.
+              let mediaType = contentType.isKnownMedia || !allowedContentTypes
+                .contains(contentType) ? contentType : .image
               return try .init(
                 url: url,
-                blockType: contentType.blockType(),
-                blockKind: contentType.blockKind(),
-                fillType: contentType.fillType(),
+                blockType: mediaType.blockType(),
+                blockKind: mediaType.blockKind(),
+                fillType: mediaType.fillType(),
               )
             }
             onCompletion(.success(asset))
@@ -67,6 +70,10 @@ private extension URL {
 }
 
 private extension UTType {
+  var isKnownMedia: Bool {
+    conforms(to: .movie) || conforms(to: .audio) || conforms(to: .image)
+  }
+
   func blockType() throws -> DesignBlockType {
     if conforms(to: .movie) || conforms(to: .image) {
       return .graphic

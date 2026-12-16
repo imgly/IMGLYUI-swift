@@ -32,14 +32,25 @@ class AnyAssetLibraryInteractor: AssetLibraryInteractor {
     try await interactor.uploadAsset(to: sourceID, asset: asset)
   }
 
+  func registeredImageCodecs() -> [ImageCodecDescriptor] {
+    interactor.registeredImageCodecs()
+  }
+
   func assetTapped(sourceID: String, asset: AssetResult) {
     interactor.assetTapped(sourceID: sourceID, asset: asset)
   }
 
   private let interactor: any AssetLibraryInteractor
 
-  init(erasing interactor: some AssetLibraryInteractor) {
+  private let hiddenSources: Set<String>
+
+  func visibleSources(in sources: [AssetLoader.SourceData]) -> [AssetLoader.SourceData] {
+    sources.filter { !hiddenSources.contains($0.id) }
+  }
+
+  init(erasing interactor: some AssetLibraryInteractor, registeredSources: Set<String> = []) {
     self.interactor = interactor
+    hiddenSources = AssetLibrarySection.textDesignSourceIDs.subtracting(registeredSources)
     objectWillChange = interactor
       .objectWillChange
       .map { _ in }

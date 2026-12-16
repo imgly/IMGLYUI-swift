@@ -67,9 +67,15 @@ public struct AssetLibraryGroup<Preview: View>: AssetLibraryContent, View {
       AssetLibrarySectionView(title) {
         scrollView
       } preview: {
-        preview()
-          .imgly.assetLibrary(sources: sources)
-          .imgly.assetGrid(excludedSources: excludedPreviewSources)
+        if sources.contains(where: { AssetLibrarySection.textDesignSourceIDs.contains($0.id) }) {
+          RegisteredAssetSources(sources: sources) { visible in
+            preview().imgly.assetLibrary(sources: visible).imgly.assetGrid(excludedSources: excludedPreviewSources)
+          }
+        } else {
+          preview()
+            .imgly.assetLibrary(sources: sources)
+            .imgly.assetGrid(excludedSources: excludedPreviewSources)
+        }
       }
     } else {
       scrollView

@@ -173,7 +173,7 @@ public extension AssetLibrarySource<TextPresetsGrid, AssetPreview<Message>, Empt
   /// - Returns: The created `AssetLibrarySource`.
   static func textPreset(_ mode: Mode, source: AssetLoader.SourceData) -> Self {
     let section = Self(mode, source: source) { Destination() } preview: { Preview.imageOrVideo }
-    return source.id == AssetLibrarySection.defaultTextDesigns.source.id ? section.hidingWhenUnregistered() : section
+    return AssetLibrarySection.textDesignSourceIDs.contains(source.id) ? section.hidingWhenUnregistered() : section
   }
 }
 

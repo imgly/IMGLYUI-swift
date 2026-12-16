@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TransformOptions<Item: View>: View {
   @Environment(\.imglySelection) private var id
+  @Environment(\.locale) private var locale
   @StateObject private var searchState = AssetLibrarySearchState()
   @StateObject private var viewModel: ViewModel
 
@@ -117,8 +118,8 @@ struct TransformOptions<Item: View>: View {
   /// The size of each page, with Mixed for a side whose pages differ.
   private func sizeLabel(_ dimensions: PageDimensions) -> String {
     let mixed = String(localized: .imgly.localized("ly_img_editor_sheet_crop_label_mixed"))
-    let width = dimensions.pageWidth.map { "\(Int($0))" } ?? mixed
-    let height = dimensions.pageHeight.map { "\(Int($0))" } ?? mixed
+    let width = dimensions.pageWidth.map { Int($0).formatted(.number.locale(locale)) } ?? mixed
+    let height = dimensions.pageHeight.map { Int($0).formatted(.number.locale(locale)) } ?? mixed
     return "\(width) × \(height) \(dimensions.designUnit.abbreviation)"
   }
 

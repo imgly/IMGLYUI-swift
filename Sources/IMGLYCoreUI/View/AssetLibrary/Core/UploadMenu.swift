@@ -108,7 +108,10 @@ import SwiftUI
       onComplete: mediaCompletion,
     )
     .imgly.camera(isPresented: $showCamera, media: media, onComplete: mediaCompletion)
-    .imgly.assetFileUploader(isPresented: $showFileImporter, allowedContentTypes: media.map(\.contentType))
+    .imgly.assetFileUploader(isPresented: $showFileImporter, allowedContentTypes: media.flatMap {
+      $0 == .image ? imageUploadContentTypes(registeredCodecs: interactor.registeredImageCodecs()) :
+        [$0.contentType]
+    })
   }
 }
 

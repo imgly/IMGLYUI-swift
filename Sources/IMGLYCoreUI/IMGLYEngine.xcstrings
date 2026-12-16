@@ -154,6 +154,40 @@
         }
       }
     },
+    "ly_img_engine_error_asset_text_design_invalid_preset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Textdesign konnte nicht angewendet werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This text design could not be applied."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_asset_text_design_invalid_preset_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfe die Regeln des Textdesigns und den Ordner mit den Grafiken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the text design rules and the artwork folder."
+          }
+        }
+      }
+    },
     "ly_img_engine_error_asset_transform_preset_fixed_aspect_missing_fields" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -779,6 +813,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Provide at least one row with a nonzero baseline. Give each artwork layer positive bounds and a valid SVG or image URI."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_text_invalid_design_seed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Startwert für das Textdesign muss eine positive ganze Zahl sein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Text Design seed must be a positive integer."
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_text_invalid_design_seed_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setze text/designSeed auf eine ganze Zahl zwischen 1 und 2147483647."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set text/designSeed to an integer from 1 to 2147483647."
           }
         }
       }
