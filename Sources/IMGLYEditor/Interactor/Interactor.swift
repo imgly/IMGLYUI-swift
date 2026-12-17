@@ -157,6 +157,10 @@ import SwiftUI
     didSet { editModeChanged(oldValue) }
   }
 
+  /// The gradient fill that the canvas handles edit in the `.handles` edit mode, and its selected color stop or `-1`.
+  @Published private(set) var editHandleTarget: DesignBlockID?
+  @Published private(set) var selectedGradientStop = -1
+
   @Published private(set) var textCursorPosition: CGPoint?
   @Published private(set) var canUndo = false
   @Published private(set) var canRedo = false
@@ -607,6 +611,41 @@ extension Interactor {
 
   func isConicalGradientFill(_ id: DesignBlockID?, _ propertyBlock: PropertyBlock = .fill) -> Bool {
     colorFillType(id, propertyBlock) == .conicalGradient
+  }
+
+  /// The gradient fill of `id`, or with `.strokeFill` the fill that paints its stroke, that the canvas handles edit.
+  func gradientEditTarget(_ id: DesignBlockID?, _ propertyBlock: PropertyBlock) -> DesignBlockID? {
+    guard let id, let engine, isGradientFill(id, propertyBlock) else { return nil }
+    return try? propertyBlock == .strokeFill ? engine.block.getStrokeFill(id) : engine.block.getFill(id)
+  }
+
+  func isEditingGradientOnCanvas(_ id: DesignBlockID?, _ propertyBlock: PropertyBlock) -> Bool {
+    editMode == .handles && editHandleTarget != nil && editHandleTarget == gradientEditTarget(id, propertyBlock)
+  }
+
+  func editGradientOnCanvas(_ id: DesignBlockID?, _ propertyBlock: PropertyBlock) {
+    do {
+      previousEditMode = editMode
+      try engine?.editor.setEditHandleTarget(nonNil(gradientEditTarget(id, propertyBlock)))
+    } catch {
+      handleError(error)
+    }
+  }
+
+  func selectGradientStop(_ index: Int) {
+    do {
+      try engine?.editor.setSelectedGradientStop(index)
+    } catch {
+      handleError(error)
+    }
+  }
+
+  func removeSelectedGradientStop() {
+    do {
+      try engine?.editor.removeSelectedGradientStop()
+    } catch {
+      handleError(error)
+    }
   }
 
   func canPaintStrokeWithFill(_ id: BlockID?) -> Bool {
@@ -2864,6 +2903,17 @@ extension Interactor {
     }
   }
 
+  private func updateGradientEditState(_ engine: Engine) {
+    let editHandleTarget = engine.editor.getEditHandleTarget()
+    if self.editHandleTarget != editHandleTarget {
+      self.editHandleTarget = editHandleTarget
+    }
+    let selectedGradientStop = engine.editor.getSelectedGradientStop()
+    if self.selectedGradientStop != selectedGradientStop {
+      self.selectedGradientStop = selectedGradientStop
+    }
+  }
+
   func updateState(_ events: [BlockEvent] = []) {
     guard let engine else {
       return
@@ -2873,6 +2923,7 @@ extension Interactor {
     if self.editMode != editMode {
       self.editMode = editMode
     }
+    updateGradientEditState(engine)
 
     let textCursorPosition = CGPoint(x: CGFloat(engine.editor.getTextCursorPositionInScreenSpaceX()),
                                      y: CGFloat(engine.editor.getTextCursorPositionInScreenSpaceY()))
@@ -3202,7 +3253,8 @@ extension Interactor {
     guard !sheet.isPresented, oldValue.isPresented else { return }
     // A page template tapped later from another library goes through `assetTapped` like any other asset.
     pageTemplateInsertIndex = nil
-    if oldValue.associatedEditMode == .crop {
+    // The canvas handles edit the gradient of the closed sheet, so they leave with it.
+    if oldValue.associatedEditMode == .crop || editMode == .handles {
       setEditMode(.transform)
     }
     if (try? engine?.editor.getSettingBool("softwareKeyboardSuspended")) == true {

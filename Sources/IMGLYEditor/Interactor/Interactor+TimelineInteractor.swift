@@ -1100,8 +1100,11 @@ extension Interactor: TimelineInteractor {
         clip.clipType = .group
         clip.configuration = timelineProperties.configuration.groupClipConfiguration
       case DesignBlockType.page.rawValue:
-        // The page block should not appear in the timeline.
-        return
+        // A frame, a page inside a page, is a clip of its page. A top-level page has no clip.
+        let topLevelParents = [DesignBlockType.scene.rawValue, DesignBlockType.stack.rawValue]
+        guard let parent = try engine.block.getParent(id),
+              try !topLevelParents.contains(engine.block.getType(parent)) else { return }
+        try configureGraphicClip(clip, fillType: fillType, kind: blockKind, fillID: fillID)
       default:
         // Not every block in the engine has a timeline representation, so we just ignore other block types.
         return

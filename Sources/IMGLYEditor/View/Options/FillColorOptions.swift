@@ -131,8 +131,9 @@ struct GradientOptions: View {
 
   var body: some View {
     if interactor.isGradientFill(id, propertyBlock) {
+      let stops = colorStops()
       ColorOptions(title: .imgly.localized("ly_img_editor_sheet_gradient_color_picker_title_start"),
-                   color: gradientBinding(.start, defaultValue: .imgly.black),
+                   color: gradientBinding(0, defaultValue: .imgly.black),
                    addUndoStep: interactor.addUndoStep,
                    style: style)
         .accessibilityElement(children: .contain)
@@ -147,35 +148,88 @@ struct GradientOptions: View {
         }
         .accessibilityLabel("\(labelPrefix)Gradient Angle")
       }
+      // The canvas can add stops between the two ends, so the end is the last stop, not the second.
       ColorOptions(title: .imgly.localized("ly_img_editor_sheet_gradient_color_picker_title_end"),
-                   color: gradientBinding(.end, defaultValue: .imgly.black),
+                   color: gradientBinding(max(stops.count - 1, 1), defaultValue: .imgly.black),
                    addUndoStep: interactor.addUndoStep,
                    style: style)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(labelPrefix)Gradient End Color")
+        // An empty view never appears, so the handles start here. Both gradients of a sheet appear at once, so the
+        // first one takes the handles.
+        .onAppear {
+          if interactor.editMode != .handles {
+            interactor.editGradientOnCanvas(id, propertyBlock)
+          }
+        }
+      canvasEditOptions(stops: stops)
     }
+  }
+
+  /// While the canvas shows this gradient's handles: the stops to select, the color of the selected stop and its
+  /// removal. The engine sizes the handles' touch targets.
+  @ViewBuilder private func canvasEditOptions(stops: [GradientColorStop]) -> some View {
+    if interactor.isEditingGradientOnCanvas(id, propertyBlock) {
+      let selected = interactor.selectedGradientStop
+      HStack(spacing: 12) {
+        ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
+          Button {
+            interactor.selectGradientStop(index)
+          } label: {
+            Circle()
+              .fill(Color(cgColor: stop.color.cgColor ?? .imgly.black))
+              .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: index == selected ? 3 : 0))
+              .frame(width: 32, height: 32)
+              .frame(minWidth: 44, minHeight: 44)
+          }
+          .accessibilityLabel("\(labelPrefix)Gradient Stop \(index + 1)")
+          .accessibilityAddTraits(index == selected ? .isSelected : [])
+        }
+        Spacer()
+        Button {
+          interactor.removeSelectedGradientStop()
+        } label: {
+          Label { Text(.imgly.localized("ly_img_editor_sheet_gradient_button_remove_stop")) } icon: {
+            Image(systemName: "trash")
+          }
+          .labelStyle(.iconOnly)
+          .frame(minWidth: 44, minHeight: 44)
+        }
+        // The engine keeps at least two stops.
+        .disabled(!stops.indices.contains(selected) || stops.count <= 2)
+        .accessibilityLabel("\(labelPrefix)Remove Gradient Stop")
+      }
+      if stops.indices.contains(selected) {
+        ColorOptions(title: .imgly.localized("ly_img_editor_sheet_gradient_color_picker_title_selected_stop"),
+                     color: gradientBinding(selected, defaultValue: .imgly.black),
+                     addUndoStep: interactor.addUndoStep,
+                     style: style)
+          .accessibilityElement(children: .contain)
+          .accessibilityLabel("\(labelPrefix)Selected Gradient Stop Color")
+      }
+    }
+  }
+
+  private func colorStops() -> [GradientColorStop] {
+    guard let id, let engine = interactor.engine else { return [] }
+    return (try? engine.block.get(id, propertyBlock, property: .key(.fillGradientColors))) ?? []
   }
 }
 
 // MARK: - Helpers
 
 extension GradientOptions {
-  private enum GradientPosition: Int {
-    case start = 0
-    case end = 1
-  }
-
   typealias GradientColorStop = Interactor.GradientColorStop
 
-  private func gradientBinding(_ position: GradientPosition, defaultValue: CGColor) -> Binding<CGColor> {
+  private func gradientBinding(_ index: Int, defaultValue: CGColor) -> Binding<CGColor> {
     let propertyBlock = propertyBlock
     let getter: Interactor.PropertyGetter<CGColor> = { engine, id, _, _ in
       do {
         let colorStops: [GradientColorStop] = try engine.block
           .get(id, propertyBlock, property: .key(.fillGradientColors))
         // A gradient from the API can have one stop, so the end stop can be missing.
-        guard colorStops.indices.contains(position.rawValue) else { return defaultValue }
-        return colorStops[position.rawValue].color.cgColor ?? defaultValue
+        guard colorStops.indices.contains(index) else { return defaultValue }
+        return colorStops[index].color.cgColor ?? defaultValue
       } catch {
         return defaultValue
       }
@@ -188,13 +242,13 @@ extension GradientOptions {
         guard let color = Interactor.Color(cgColor: value) else { return }
         var colorStops: [GradientColorStop] = try engine.block
           .get($0, propertyBlock, property: .key(.fillGradientColors))
-        guard colorStops.indices.contains(position.rawValue) else { return }
+        guard colorStops.indices.contains(index) else { return }
 
-        let original = colorStops[position.rawValue]
+        let original = colorStops[index]
         if !isUnchanged(original.color, color: color, cgColor: value) {
           didChange = true
           let modified = GradientColorStop(color: color, stop: original.stop)
-          colorStops[position.rawValue] = modified
+          colorStops[index] = modified
 
           try engine.block.set($0, propertyBlock, property: .key(.fillGradientColors), value: colorStops)
         }

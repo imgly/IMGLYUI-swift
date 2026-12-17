@@ -9975,6 +9975,23 @@
         }
       }
     },
+    "ly_img_editor_sheet_gradient_button_remove_stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbstopp entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Color Stop"
+          }
+        }
+      }
+    },
     "ly_img_editor_sheet_gradient_color_picker_title_end" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9988,6 +10005,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gradient End Color"
+          }
+        }
+      }
+    },
+    "ly_img_editor_sheet_gradient_color_picker_title_selected_stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbe des ausgewählten Stopps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected Stop Color"
           }
         }
       }

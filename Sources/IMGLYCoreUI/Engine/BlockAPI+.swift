@@ -493,6 +493,29 @@ extension MappedType {
     let other = try RGBA(r: r, g: g, b: b, a: a).changeBrightness(by: 0.4)
     return [.init(color: color, stop: 0), .init(color: .rgba(r: other.r, g: other.g, b: other.b, a: other.a), stop: 1)]
   }
+
+  /// Writes the default geometry of a radial or conical gradient `fill` of `block`: centered, turned a quarter turn,
+  /// and an ellipse that fits the frame of `block`. A frame without area keeps a circle. Other fills stay as they are.
+  func setGradientFillDefaults(_ fill: DesignBlockID, of block: DesignBlockID) throws {
+    let type: String
+    switch try getType(fill) {
+    case FillType.radialGradient.rawValue: type = "radial"
+    case FillType.conicalGradient.rawValue: type = "conical"
+    default: return
+    }
+    let width = try getFrameWidth(block)
+    let height = try getFrameHeight(block)
+    let hasArea = width > 0 && height > 0
+    try setFloat(fill, property: "fill/gradient/\(type)/centerPointX", value: 0.5)
+    try setFloat(fill, property: "fill/gradient/\(type)/centerPointY", value: 0.5)
+    try setFloat(fill, property: "fill/gradient/\(type)/angle", value: .pi / 2)
+    try setFloat(
+      fill,
+      property: "fill/gradient/\(type)/radius",
+      value: hasArea ? height / (2 * min(width, height)) : 0.5,
+    )
+    try setFloat(fill, property: "fill/gradient/\(type)/spread", value: hasArea ? width / height : 1)
+  }
 }
 
 // MARK: - Crop

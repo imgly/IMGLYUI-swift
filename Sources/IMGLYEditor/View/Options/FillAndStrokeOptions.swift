@@ -104,6 +104,9 @@ struct FillAndStrokeOptions: View {
             property: .key(.type),
             value: isNone ? value : value,
           )
+          if let fill = try engine.block.getFill($0) {
+            try engine.block.setGradientFillDefaults(fill, of: $0)
+          }
 
           if let colorStops {
             try engine.block.set($0, propertyBlock, property: .key(.fillGradientColors), value: colorStops)
