@@ -176,12 +176,11 @@ private struct TextColorSwatch: View {
     .frame(width: 44, height: 44)
   }
 
-  /// Every colour across the effective text range, so the swatch can stack mixed colours.
+  /// Every colour of the text that the colour options change, so the swatch can stack mixed colours.
   private var colors: [CGColor] {
     guard let blockID else { return [CGColor.imgly.black] }
     let resolved = interactor.get(blockID) { engine, block -> [CGColor] in
-      let range = try engine.block.effectiveTextRange(block)
-      return try engine.block.getTextColors(block, in: range).compactMap(\.cgColor)
+      try engine.block.textColors(block).compactMap(\.cgColor)
     } ?? []
     return resolved.isEmpty ? [CGColor.imgly.black] : resolved
   }

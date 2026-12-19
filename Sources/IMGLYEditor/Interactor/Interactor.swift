@@ -1145,7 +1145,7 @@ extension Interactor {
     /// value.
     static func textLineHeight() -> Interactor.PropertyGetter<Float> {
       { engine, block, propertyBlock, property in
-        let paragraphs = try engine.block.getTextParagraphIndices(block, in: engine.block.getTextCursorRange())
+        let paragraphs = try engine.block.getTextParagraphIndices(block, in: engine.block.textCursorRange(of: block))
         guard let paragraph = paragraphs.first else {
           return try engine.block.get(block, propertyBlock, property: property)
         }

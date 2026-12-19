@@ -5,8 +5,11 @@ import UniformTypeIdentifiers
 
 /// The file types the scene file picker accepts.
 enum SceneFileImport {
-  /// `.scene` has no system type, so the picker falls back to any data when the extension cannot be resolved.
-  static let contentTypes: [UTType] = [UTType(filenameExtension: "scene", conformingTo: .data) ?? .data]
+  /// `.imgly` and `.scene` have no system type, so the picker falls back to any data when an extension cannot be
+  /// resolved.
+  static let contentTypes: [UTType] = ["imgly", "scene"].map {
+    UTType(filenameExtension: $0, conformingTo: .data) ?? .data
+  }
 }
 
 extension Interactor {

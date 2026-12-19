@@ -511,6 +511,40 @@
         }
       }
     },
+    "ly_img_engine_error_block_linked_text_page_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein verknüpfter Textblock kann kein Seitentitel sein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A linked text block can't be a page title"
+          }
+        }
+      }
+    },
+    "ly_img_engine_error_block_linked_text_page_title_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Seite verwaltet den Text ihres Titels. Lösen Sie zuerst die Verknüpfung des Textblocks."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The page owns the text of its title. Remove the link of the text block first."
+          }
+        }
+      }
+    },
     "ly_img_engine_error_block_linked_text_self_link" : {
       "extractionState" : "manual",
       "localizations" : {
