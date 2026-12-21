@@ -134,7 +134,7 @@ let package = Package(
   // The image format traits, passed on to IMGLYEngine: SwiftPM enables a package's traits per dependency edge.
   traits: imglyTraits,
   dependencies: [
-    .package(url: "https://github.com/imgly/IMGLYEngine-swift.git", exact: "1.89.0-rc.3", traits: imglyEngineTraits),
+    .package(url: "https://github.com/imgly/IMGLYEngine-swift.git", exact: "1.89.0", traits: imglyEngineTraits),
     .package(url: "https://github.com/siteline/SwiftUI-Introspect.git", "1.1.2" ..< "27.0.0"),
     .package(url: "https://github.com/onevcat/Kingfisher.git", "7.10.0" ..< "9.0.0"),
   ],

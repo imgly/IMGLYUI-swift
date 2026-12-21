@@ -614,8 +614,14 @@ extension Interactor {
   }
 
   /// The gradient fill of `id`, or with `.strokeFill` the fill that paints its stroke, that the canvas handles edit.
+  /// A text or caption fill gradient has no canvas handles, as on the web and Android, so it returns `nil` for it.
   func gradientEditTarget(_ id: DesignBlockID?, _ propertyBlock: PropertyBlock) -> DesignBlockID? {
     guard let id, let engine, isGradientFill(id, propertyBlock) else { return nil }
+    if propertyBlock == .fill,
+       let type = try? engine.block.getType(id),
+       type == BlockType.text.rawValue || type == BlockType.caption.rawValue {
+      return nil
+    }
     return try? propertyBlock == .strokeFill ? engine.block.getStrokeFill(id) : engine.block.getFill(id)
   }
 
@@ -624,9 +630,10 @@ extension Interactor {
   }
 
   func editGradientOnCanvas(_ id: DesignBlockID?, _ propertyBlock: PropertyBlock) {
+    guard let target = gradientEditTarget(id, propertyBlock) else { return }
     do {
       previousEditMode = editMode
-      try engine?.editor.setEditHandleTarget(nonNil(gradientEditTarget(id, propertyBlock)))
+      try engine?.editor.setEditHandleTarget(target)
     } catch {
       handleError(error)
     }
